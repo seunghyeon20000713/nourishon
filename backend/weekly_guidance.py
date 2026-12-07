@@ -9,6 +9,11 @@ from backend.nutrition_review import ReviewFood, ReviewInput, ReviewMeal, review
 from backend.profile import ProfileInput
 from backend.references import DIET_SOURCE, ACTIVITY_SOURCE, KDRI_SOURCE, checked_sources
 
+# 다음 한 끼 실천 문구. 건강 비서의 '다음 끼니' 카드(assistant_cards.py)도 같은 문구를 쓴다.
+SODIUM_ACTION = '국물·소스는 따로 두고 사용량을 조절하거나, 영양표시의 나트륨을 비교해보세요.'
+VARIETY_ACTION = '채소·통곡물·콩류와 다양한 단백질 급원을 함께 살펴보세요.'
+PROTEIN_ACTION = '다음 식사에 생선·달걀·두부·콩류 등 단백질 급원을 포함할지 살펴보세요.'
+
 
 def today():
     return datetime.now(timezone(timedelta(hours=9))).date()
@@ -80,11 +85,11 @@ def weekly_guidance(request: WeeklyInput):
     if not meals or legacy:
         add('food_records', '식사 기록부터 확인해요', '최근 7일의 먹은 음식과 실제 섭취량을 기록하고, 식품별 정보가 없는 이전 기록은 확인해주세요.', f'식사 {len(meals)}건·기록일 {len(days)}일, 상세 검토할 식품 정보가 없는 기록 {legacy}건입니다. 미기록을 0 또는 부족으로 판단하지 않습니다.')
     if sodium_days:
-        add('sodium', '다음 한 끼의 국물·소스를 살펴보세요', '국물·소스는 따로 두고 사용량을 조절하거나, 영양표시의 나트륨을 비교해보세요.', f'기록 중 {len(sodium_days)}일은 확인된 나트륨만으로 성인 하루 참고 기준인 2,000mg 이상입니다. 누락값을 0으로 채우지 않았습니다.')
+        add('sodium', '다음 한 끼의 국물·소스를 살펴보세요', SODIUM_ACTION, f'기록 중 {len(sodium_days)}일은 확인된 나트륨만으로 성인 하루 참고 기준인 2,000mg 이상입니다. 누락값을 0으로 채우지 않았습니다.')
     elif meals:
-        add('variety', '다음 한 끼에 식품 구성을 점검해요', '채소·통곡물·콩류와 다양한 단백질 급원을 함께 살펴보세요.', '최근 식사 기록을 바탕으로 일반적인 식품 다양성 실천을 안내합니다. 결핍 여부·알레르기·가격·재고를 확인한 개별 음식 추천은 아닙니다.')
+        add('variety', '다음 한 끼에 식품 구성을 점검해요', VARIETY_ACTION, '최근 식사 기록을 바탕으로 일반적인 식품 다양성 실천을 안내합니다. 결핍 여부·알레르기·가격·재고를 확인한 개별 음식 추천은 아닙니다.')
     if len(protein_days) >= 2:
-        add('protein', '단백질 급원을 함께 살펴보세요', '다음 식사에 생선·달걀·두부·콩류 등 단백질 급원을 포함할지 살펴보세요.', f'비교 가능한 기록 중 {len(protein_days)}일의 단백질 에너지 비율이 참고 범위보다 낮았습니다. 이는 하루 단백질 부족 진단이 아닙니다.')
+        add('protein', '단백질 급원을 함께 살펴보세요', PROTEIN_ACTION, f'비교 가능한 기록 중 {len(protein_days)}일의 단백질 에너지 비율이 참고 범위보다 낮았습니다. 이는 하루 단백질 부족 진단이 아닙니다.')
     if plan and plan['status'] == 'draft':
         active = [row for row in plan['schedule'] if not row['rest']]
         add('activity', '현재 여건에 맞춰 활동을 이어가세요', f'입력 조건으로 만든 시작 초안은 주 {len(active)}일, 활동일마다 {active[0]["total_minutes"]}분입니다. 운동 계획에서 준비·정리·근력 배분을 확인하세요.', f'최근 기록은 총 {minutes:g}분, 그중 걷기·러닝·자전거·기구 {sum(row.minutes for row in aerobic):g}분입니다. 시간 초안은 본인이 입력한 현재 주간 유산소 {request.exercise_input.current_weekly_minutes}분과 가능 시간·경험으로 산출합니다. 미기록 활동을 추정하거나 기록 때문에 자동 증량하지 않습니다.')

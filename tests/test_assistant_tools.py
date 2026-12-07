@@ -4,7 +4,7 @@ import unittest
 from datetime import date
 
 from backend.assistant import REFUSE_PATTERNS, scrub
-from backend.assistant_providers import FakeProvider, GeminiProvider, ProviderError, fmt, unknown_numbers
+from backend.assistant_providers import FakeProvider, GeminiProvider, ProviderError, classify_intent, fmt, unknown_numbers
 from backend.assistant_tools import TOOL_SPECS, ToolBox, ToolError, ensure_safe_payload
 
 TODAY = date(2026, 11, 18)   # 수요일
@@ -119,6 +119,51 @@ class FakeProviderTests(unittest.TestCase):
         empty = self.ask('지난주 열량은?', {'records': []})
         self.assertIn('식사 기록이 없어요', empty.text)
         self.assertIn('0으로 계산하지 않아서', empty.text)
+
+
+class IntentTests(unittest.TestCase):
+    """빠른 질문 3가지(오늘 요약 / 이번 주 / 다음 끼니)와 그 밖의 질문을 규칙으로 구분한다."""
+
+    def test_three_quick_questions(self):
+        cases = {
+            'today': ('오늘 나 어떻게 먹었어?', '오늘 요약해줘', '오늘 뭐가 부족해?'),
+            'week': ('이번 주에 뭐가 부족해?', '이번주 어땠어?', '뭐가 모자라?'),
+            'next_meal': ('저녁 뭐 먹을까?', '오늘 저녁 뭘 먹지', '다음 끼니 추천해줘', '점심 뭐 먹으면 좋을까'),
+        }
+        for intent, questions in cases.items():
+            for question in questions:
+                with self.subTest(question=question):
+                    self.assertEqual(classify_intent(question), intent)
+
+    def test_other_questions_are_not_forced_into_three(self):
+        # 다른 기간이 붙거나 관계없는 질문은 None → 기존 규칙(나트륨·운동 등) 또는 범위 밖 안내로 간다.
+        for question in ('어제 뭐가 부족했어?', '지난주 부족한 거', '최근 7일 요약', '날씨 어때?', '안녕'):
+            with self.subTest(question=question):
+                self.assertIsNone(classify_intent(question))
+
+
+class FakeProviderIntentTests(unittest.TestCase):
+    def ask(self, question, data=DATA):
+        return FakeProvider().answer(question, ToolBox(data, TODAY), TODAY)
+
+    def test_quick_question_returns_cards_and_evidence(self):
+        reply = self.ask('이번 주에 뭐가 부족해?')
+        self.assertEqual(reply.cards['intent'], 'week')
+        self.assertEqual([call['name'] for call in reply.tool_calls], ['get_period_nutrition', 'get_my_reference'])
+        self.assertIn('3일 중 2일', reply.text)
+        self.assertIn('판단하지 않았어요', reply.text)       # 수요일인데 이틀만 기록 → 판단 보류
+        self.assertNotIn('부족', reply.text)
+
+    def test_next_meal_and_today_without_records(self):
+        self.assertIn('먼저 기록하면', self.ask('저녁 뭐 먹을까?').text)   # 11-18(오늘) 기록 없음
+        self.assertIn('식사 기록이 없어요', self.ask('오늘 나 어떻게 먹었어?').text)
+
+    def test_other_questions_get_scope_guide_and_old_questions_still_work(self):
+        reply = self.ask('날씨 어때?')
+        self.assertIsNone(reply.cards)
+        self.assertEqual(reply.tool_calls, [])
+        self.assertIn('다음 끼니', reply.text)
+        self.assertIn('열량', self.ask('어제 어땠어?').text)   # 날짜만 있는 질문은 예전처럼 열량으로 답한다
 
 
 class GeminiProviderTests(unittest.TestCase):

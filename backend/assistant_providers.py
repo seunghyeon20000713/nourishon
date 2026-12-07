@@ -13,6 +13,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from backend.assistant_cards import build_cards
 from backend.assistant_tools import TOOL_SPECS, ToolBox, ToolError
 
 SYSTEM_PROMPT = """너는 NourishOn의 식생활 기록 도우미다. 한국어로 3~5문장으로 답한다.
@@ -37,6 +38,7 @@ class Reply:
     text: str
     provider: str
     tool_calls: list = field(default_factory=list)
+    cards: dict | None = None   # 빠른 질문 3가지일 때 가짜 AI가 만든 결과 카드(assistant_cards.py)
 
 
 def fmt(value, unit: str) -> str:
@@ -79,18 +81,83 @@ def resolve_period(question: str, today: date) -> tuple[date, date, str]:
     return today - timedelta(days=today.weekday()), today, '이번 주'
 
 
+# 빠른 질문 3가지(오늘 요약 / 이번 주 살펴보기 / 다음 끼니). 띄어쓰기를 지운 뒤 찾는다('이번주'='이번 주').
+NEXT_MEAL_WORDS = ('뭐먹을까', '뭘먹을까', '뭐먹지', '뭘먹지', '뭐먹으면', '뭘먹으면', '다음끼니', '다음식사', '메뉴추천', '식단추천', '먹을거추천')
+WEEK_WORDS = ('이번주', '부족', '모자라', '모자랐')
+OTHER_PERIOD_WORDS = ('어제', '그제', '그저께', '지난주', '이번달', '최근', '일주일', '7일')
+
+
+def classify_intent(question: str) -> str | None:
+    """질문이 빠른 질문 3가지 중 무엇인지 규칙으로 고른다. 해당 없으면 None.
+
+    순서가 중요하다: '오늘 저녁 뭐 먹을까'는 '오늘'이 있어도 다음 끼니 질문이다.
+    다른 기간(어제·지난주 등)이 붙은 질문은 기존 기간 질문 규칙(resolve_period)에 맡긴다.
+    """
+    text = re.sub(r'\s+', '', question)
+    if any(word in text for word in NEXT_MEAL_WORDS):
+        return 'next_meal'
+    if any(word in text for word in OTHER_PERIOD_WORDS):
+        return None
+    if '오늘' in text:
+        return 'today'
+    if any(word in text for word in WEEK_WORDS):
+        return 'week'
+    return None
+
+
+OUT_OF_SCOPE = ('지금은 오늘 요약, 이번 주 살펴보기, 다음 끼니 안내와 기록된 영양소·운동 질문만 도와드릴 수 있어요. '
+                '예: "오늘 나 어떻게 먹었어?", "이번 주 나트륨 어때?", "저녁 뭐 먹을까?"')
+HOLD_REASONS = {'hold_missing': '정보 누락', 'hold_unrecorded_days': '기록 안 한 날 있음', 'no_reference': '참고값 없음'}
+
+
+def describe_cards(result: dict) -> str:
+    """결과 카드를 정해진 문장 틀로 설명한다(가짜 AI). '부족'이라고 단정하지 않는다."""
+    if result['intent'] == 'next_meal':
+        return ' '.join(tip['action'] for tip in result['tips']) + ' ' + result['note']
+    label = '오늘' if result['intent'] == 'today' else '이번 주'
+    span = f"{label}({result['start']})" if result['start'] == result['end'] else f"{label}({result['start']}~{result['end']})"
+    if not result['recorded_days']:
+        return f'{span}에는 식사 기록이 없어요. 기록하지 않은 날은 0으로 계산하지 않아서 판단할 수 없어요.'
+    text = f"{span} {result['days_in_period']}일 중 {result['recorded_days']}일, 식사 {result['meal_count']}건 기록 기준이에요. "
+    groups = {'low': [], 'high': [], 'hold': []}
+    for card in result['cards']:
+        if card['status'] == 'low':
+            groups['low'].append(card['label'])
+        elif card['status'] == 'high':
+            groups['high'].append(card['label'])
+        elif card['status'] in HOLD_REASONS:
+            groups['hold'].append(f"{card['label']}({HOLD_REASONS[card['status']]})")
+    if groups['low']:
+        text += f"참고값보다 낮게 기록된 것은 {', '.join(groups['low'])}예요. "
+    if groups['high']:
+        text += f"참고값보다 높게 기록된 것은 {', '.join(groups['high'])}예요. "
+    if groups['hold']:
+        text += f"{', '.join(groups['hold'])}은 판단하지 않았어요. "
+    return text + '숫자와 출처는 카드에서 확인하세요. 기록된 식사만 본 참고 설명이고 진단이나 처방이 아니에요.'
+
+
 class FakeProvider:
     name = 'fake'
 
     def answer(self, question: str, tools: ToolBox, today: date) -> Reply:
-        topic = next((key for key, words in KEYWORDS if any(word in question for word in words)), 'energy')
-        start, end, label = resolve_period(question, today)
         calls = []
 
         def call(name, args):
             result = tools.run(name, args)
             calls.append({'name': name, 'args': args, 'result': result})
             return result
+
+        topic = next((key for key, words in KEYWORDS if any(word in question for word in words)), None)
+        if topic is None:
+            # 영양소·운동 이름이 없으면 빠른 질문 3가지인지 본다. 날짜만 있는 질문('어제 어땠어?')은 예전처럼 열량으로 답한다.
+            intent = classify_intent(question)
+            if intent:
+                cards = build_cards(intent, call, today)
+                return Reply(describe_cards(cards), self.name, calls, cards)
+            if not any(word in re.sub(r'\s+', '', question) for word in OTHER_PERIOD_WORDS):
+                return Reply(OUT_OF_SCOPE, self.name, calls)
+            topic = 'energy'
+        start, end, label = resolve_period(question, today)
 
         period = {'start': start.isoformat(), 'end': end.isoformat()}
         span = f'{label}({start})' if start == end else f'{label}({start}~{end})'

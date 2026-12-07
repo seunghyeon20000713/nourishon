@@ -80,6 +80,21 @@ class AssistantApiTests(unittest.TestCase):
         self.assertEqual(body['remaining'], 2)
         self.assertEqual(self.client.get('/assistant/status').json()['remaining'], 2)
 
+    def test_quick_question_returns_cards_basis_date_and_disclaimer(self):
+        _, csrf, profile = self.signup(self.client)
+        body = self.ask(self.client, csrf, profile['id'], '오늘 나 어떻게 먹었어?').json()
+        self.assertEqual(body['intent'], 'today')
+        self.assertEqual(body['basis_date'], today().isoformat())
+        self.assertIn('진단·처방이 아니며', body['disclaimer'])
+        energy = next(card for card in body['cards']['cards'] if card['key'] == 'energy')
+        self.assertEqual(energy['value'], 300)                 # 가상 음식 200kcal/100g × 150g
+        self.assertEqual([call['name'] for call in body['tool_calls']], ['get_day_meals', 'get_my_reference'])   # 계산 근거
+        # 그 밖의 질문은 카드 없이 범위 안내만 한다(도구도 부르지 않는다).
+        other = self.ask(self.client, csrf, profile['id'], '날씨 어때?').json()
+        self.assertIsNone(other['cards'])
+        self.assertEqual(other['tool_calls'], [])
+        self.assertIn('다음 끼니', other['answer'])
+
     def test_other_users_profile_is_not_readable(self):
         _, csrf_a, profile_a = self.signup(self.client)
         # 같은 앱에 두 번째 사용자(별도 쿠키). 앱 시작·종료(lifespan)는 첫 클라이언트만 맡는다.
