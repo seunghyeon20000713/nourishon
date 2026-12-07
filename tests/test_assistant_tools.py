@@ -4,7 +4,7 @@ import unittest
 from datetime import date
 
 from backend.assistant import REFUSE_PATTERNS, scrub
-from backend.assistant_providers import FakeProvider, GeminiProvider, ProviderError, classify_intent, fmt, unknown_numbers
+from backend.assistant_providers import FakeProvider, GeminiProvider, ProviderError, classify_intent, fmt, medical_claims, unknown_numbers
 from backend.assistant_tools import TOOL_SPECS, ToolBox, ToolError, ensure_safe_payload
 
 TODAY = date(2026, 11, 18)   # 수요일
@@ -218,6 +218,27 @@ class SafetyTests(unittest.TestCase):
         for question in ('이번 주 나트륨 어때?', '어제 단백질 충분해?', '약간 짜게 먹은 것 같아', '운동 얼마나 했어?'):
             with self.subTest(question=question):
                 self.assertFalse(REFUSE_PATTERNS.search(question))
+
+    def test_answer_guard_blocks_medical_claims(self):
+        # 가드 ②: 답변 문장 속 진단·약·질환·치료 효과 표현은 막는다.
+        for text in ('당뇨 치료에는 식이섬유가 도움이 돼요.', '이 영양제를 복용하세요.', '나트륨을 줄이면 혈압이 내려가요.',
+                     '단백질을 늘리면 근감소 질환을 예방할 수 있어요.'):
+            with self.subTest(text=text):
+                self.assertTrue(medical_claims(text))
+
+    def test_answer_guard_passes_normal_answers(self):
+        # 가드 ③: 정상 답변·부정문("처방이 아니에요")·상담 권유는 통과한다.
+        for text in ('이번 주 나트륨 합계는 2,800 mg이에요. 기록된 식사만 본 참고 설명이고 진단이나 처방이 아니에요.',
+                     '2025 한국인 영양소 섭취기준의 일반 성인 참고값이며 개인 처방이 아니에요.',
+                     '증상이 있거나 치료 중이라면 의사·임상영양사 등 전문가와 상담해 주세요.',
+                     '단백질이 참고값보다 낮게 기록됐어요.'):
+            with self.subTest(text=text):
+                self.assertEqual(medical_claims(text), [])
+        # 가짜 AI의 정해진 문장 틀도 전부 통과해야 한다.
+        for question in ('이번 주 나트륨 어때?', '어제 단백질 충분해?', '이번 주 식이섬유는?', '이번 주 운동 얼마나 했어?',
+                         '이번 주에 뭐가 부족해?', '저녁 뭐 먹을까?', '오늘 나 어떻게 먹었어?', '날씨 어때?'):
+            with self.subTest(question=question):
+                self.assertEqual(medical_claims(FakeProvider().answer(question, ToolBox(DATA, TODAY), TODAY).text), [])
 
     def test_identifiers_are_removed_from_question(self):
         self.assertEqual(scrub('practice_abc 이번 주 연습닉네임 나트륨?', ['practice_abc', '연습닉네임']), '사용자 이번 주 사용자 나트륨?')

@@ -314,3 +314,20 @@ def unknown_numbers(text: str, question: str, calls: list, today: date) -> list[
         if not any(abs(number - ok) < 1e-9 for ok in allowed):
             bad.append(match)
     return bad
+
+
+# ---------------------------------------------------------------- 의료 표현 보호
+# 질문 쪽은 assistant.REFUSE_PATTERNS가 막는다. 여기서는 AI가 쓴 '답변 문장'을 검사한다.
+# 1) 먼저 안전한 문장(부정·상담 권유)을 지운다: "진단이나 처방이 아니에요", "치료 중이라면 전문가와 상담하세요".
+# 2) 남은 문장에 질환·약·치료 효과 표현이 있으면 걸린다. 의심스러우면 막는다(잘못 막으면 기본 설명으로 바뀔 뿐이다).
+_SAFE_MEDICAL = re.compile(
+    r'(진단|처방|치료)[^.!?\n]{0,15}(아니|않|대신하지|도와드릴 수 없)'
+    r'|(증상|질환|치료 ?중|질병)[^.!?\n]{0,40}(상담|전문가)')
+_MEDICAL_CLAIM = re.compile(
+    r'진단|처방|치료|완치|낫게|나아질|좋아질|예방|개선 ?효과|복용|약물|약을|먹는 ?약|영양제|보충제|'
+    r'당뇨|혈당|고혈압|혈압|고지혈|콜레스테롤|질환|질병|암\b|암을|암이|갑상선|신장|간 ?수치')
+
+
+def medical_claims(text: str) -> list[str]:
+    """답변 문장에서 진단·처방·약·질환·치료 효과 표현을 찾는다. 안전한 부정·상담 권유 문장은 제외."""
+    return _MEDICAL_CLAIM.findall(_SAFE_MEDICAL.sub(' ', text))

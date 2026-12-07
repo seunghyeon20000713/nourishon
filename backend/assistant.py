@@ -1,7 +1,7 @@
 """AI 건강 비서 API. 로그인 사용자의 본인 프로필 기록만 도구로 읽는다.
 
 흐름: 세션·CSRF 확인 → 본인 프로필 확인 → 진단·처방 질문 거절 → 하루 질문 수 확인
-     → 식별 정보 지우기 → 설정된 제공자로 답변(실패 시 가짜 AI로 전환) → 숫자 검사
+     → 식별 정보 지우기 → 설정된 제공자로 답변(실패 시 가짜 AI로 전환) → 숫자·의료 표현 검사
      → 빠른 질문 3가지면 결과 카드(assistant_cards.py) 붙이기 → 응답(기준일·면책 문구 포함).
 질문 원문과 답변은 저장하지 않는다. 사용 횟수만 센다.
 """
@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from backend.accounts import dsn, owned, serialize, session
 from backend.assistant_cards import build_cards
-from backend.assistant_providers import FakeProvider, ProviderError, Reply, build_provider, classify_intent, unknown_numbers
+from backend.assistant_providers import FakeProvider, ProviderError, Reply, build_provider, classify_intent, medical_claims, unknown_numbers
 from backend.assistant_tools import ToolBox
 from backend.database import connect
 
@@ -37,6 +37,8 @@ DATA_NOTICE = {
 }
 FALLBACK_NOTICE = 'AI 응답을 받지 못해(무료 사용량 초과 또는 연결 오류) 기본 설명으로 답했어요.'
 NUMBER_NOTICE = 'AI 설명에 기록에서 확인할 수 없는 숫자가 있어 기본 설명으로 바꿨어요.'
+MEDICAL_NOTICE = 'AI 설명에 진단·약·질환에 관한 표현이 있어 기본 설명으로 바꿨어요. 의료적 판단은 의사·임상영양사와 상담하세요.'
+GUARD_NOTICES = (NUMBER_NOTICE, MEDICAL_NOTICE)
 DISCLAIMER = '기록된 값만 설명하는 참고 정보예요. 진단·처방이 아니며, 증상이 있거나 치료 중이면 의사·임상영양사와 상담하세요.'
 
 
@@ -124,7 +126,7 @@ def ask(payload: Question, request: Request):
         remaining = cfg.daily_limit - used - 1
         if REFUSE_PATTERNS.search(payload.question):
             return {'answer': REFUSAL, 'provider': 'rule', 'refused': True, 'notice': None, 'tool_calls': [], 'remaining': remaining,
-                    'intent': None, 'cards': None, 'basis_date': day.isoformat(), 'disclaimer': DISCLAIMER}
+                    'intent': None, 'cards': None, 'basis_date': day.isoformat(), 'disclaimer': DISCLAIMER, 'guard_passed': True}
         question = scrub(payload.question, [user['username'], profile['nickname']])
         tools = ToolBox(data, day)
         notice = None
@@ -134,6 +136,8 @@ def ask(payload: Question, request: Request):
             reply, notice = FakeProvider().answer(question, ToolBox(data, day), day), FALLBACK_NOTICE
         if reply.provider != 'fake' and unknown_numbers(reply.text, question, reply.tool_calls, day):
             reply, notice = FakeProvider().answer(question, ToolBox(data, day), day), NUMBER_NOTICE
+        elif reply.provider != 'fake' and medical_claims(reply.text):
+            reply, notice = FakeProvider().answer(question, ToolBox(data, day), day), MEDICAL_NOTICE
         if notice:
             conn.execute('UPDATE assistant_usage SET fallbacks=fallbacks+1 WHERE user_id=%s AND day=%s', (user['user_id'], day))
         # 빠른 질문 3가지면 결과 카드를 붙인다. 가짜 AI가 이미 만들었으면 그것을 쓰고, Gemini 답변이면 서버가 따로 만든다.
@@ -142,4 +146,5 @@ def ask(payload: Question, request: Request):
             cards = build_cards(intent, ToolBox(data, day).run, day)
     return {'answer': reply.text, 'provider': reply.provider, 'refused': False, 'notice': notice,
             'tool_calls': reply.tool_calls, 'remaining': remaining,
-            'intent': cards['intent'] if cards else None, 'cards': cards, 'basis_date': day.isoformat(), 'disclaimer': DISCLAIMER}
+            'intent': cards['intent'] if cards else None, 'cards': cards, 'basis_date': day.isoformat(), 'disclaimer': DISCLAIMER,
+            'guard_passed': notice not in GUARD_NOTICES}   # False면 AI 문장을 버리고 기본 설명으로 바꾼 것

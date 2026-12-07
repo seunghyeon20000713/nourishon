@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from psycopg.conninfo import conninfo_to_dict
 
 from backend.api import create_app
-from backend.assistant import FALLBACK_NOTICE, NUMBER_NOTICE, REFUSAL, AssistantConfig, today
+from backend.assistant import FALLBACK_NOTICE, MEDICAL_NOTICE, NUMBER_NOTICE, REFUSAL, AssistantConfig, today
 from backend.assistant_providers import GeminiProvider, ProviderError, Reply
 from backend.database import connect
 from tests.test_api import practice_row
@@ -24,6 +24,13 @@ class Broken:
 
     def answer(self, *_):
         raise ProviderError('quota')
+
+
+class Medical:
+    name = 'gemini'
+
+    def answer(self, question, tools, day):
+        return Reply('당뇨 치료에는 이 영양제를 복용하면 좋아요.', 'gemini', [])
 
 
 class MadeUp:
@@ -137,6 +144,19 @@ class AssistantApiTests(unittest.TestCase):
             row = conn.execute('SELECT u.fallbacks FROM assistant_usage u JOIN profiles p ON p.user_id=u.user_id WHERE p.id=%s', (profile['id'],)).fetchone()
         self.assertEqual(row['fallbacks'], 2)
 
+    def test_three_guards_number_medical_and_normal(self):
+        # 가드 ① 지어낸 숫자 → 기본 설명, ② 의료 표현 → 기본 설명, ③ 정상 답변 → 그대로 통과.
+        _, csrf, profile = self.signup(self.client)
+        self.app.state.assistant_provider = MadeUp()
+        body = self.ask(self.client, csrf, profile['id'], '오늘 나 어떻게 먹었어?').json()
+        self.assertEqual((body['provider'], body['notice'], body['guard_passed']), ('fake', NUMBER_NOTICE, False))
+        self.assertEqual(body['intent'], 'today')            # AI 문장을 버려도 카드는 남는다
+        self.app.state.assistant_provider = Medical()
+        body = self.ask(self.client, csrf, profile['id'], '오늘 나 어떻게 먹었어?').json()
+        self.assertEqual((body['provider'], body['notice'], body['guard_passed']), ('fake', MEDICAL_NOTICE, False))
+        self.assertNotIn('영양제', body['answer'])
+        self.assertIsNotNone(body['cards'])
+
     def test_gemini_mode_without_key_shows_notice_and_falls_back(self):
         # 키가 없거나(설정 실수) 무료 사용량을 넘으면 가짜 AI로 답하고 안내한다. 화면 안내는 Google 전송 문구.
         self.app.state.assistant = AssistantConfig(provider='gemini', api_key=None, daily_limit=3, service_daily_limit=1000)
@@ -162,6 +182,7 @@ class AssistantApiTests(unittest.TestCase):
         body = self.ask(self.client, csrf, profile['id'], f"{name} {profile['nickname']}의 오늘 열량 알려줘").json()
         self.assertEqual(body['provider'], 'gemini')
         self.assertIsNone(body['notice'])
+        self.assertTrue(body['guard_passed'])                 # 가드 ③: 정상 답변은 그대로 통과
         outbound = '\n'.join(sent)
         with connect(TEST_DSN) as conn:
             user_id = str(conn.execute('SELECT id FROM users WHERE username=%s', (name,)).fetchone()['id'])
