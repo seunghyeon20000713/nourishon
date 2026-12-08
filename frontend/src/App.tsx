@@ -127,6 +127,21 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
   // 계산이 끝나면 결과 제목으로 이동하고 포커스를 옮긴다(결과가 아래에 있어 안 보이던 문제, 2026-11-17).
   // '동작 줄이기' 설정이면 부드러운 스크롤 없이 바로 이동한다.
   const showResult = useRef(false)
+  // 휴대폰처럼 한 줄 화면에서는 '나의 한 끼'가 검색 결과 아래 멀리 있다. 그 칸이 안 보일 때만 아래 띠를 보여 준다(2026-12-08).
+  const mealPanel = useRef<HTMLElement>(null)
+  const [mealInView, setMealInView] = useState(true)
+  useEffect(() => {
+    const panel = mealPanel.current
+    if (!panel || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => setMealInView(entry.isIntersecting), { threshold: 0.15 })
+    observer.observe(panel)
+    return () => observer.disconnect()
+  }, [view])
+  function goToMeal() {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    mealPanel.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+    document.getElementById('meal-title')?.focus({ preventScroll: true })
+  }
   useEffect(() => {
     if (!calculation || !showResult.current) return
     showResult.current = false
@@ -163,6 +178,11 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
 
   function submit(event: FormEvent) { event.preventDefault(); void search(query) }
   const hasMissing = calculation && Object.values(calculation.totals).some(n => n.status !== 'complete')
+  const step = calculation ? 2 : entries.length ? 1 : 0
+  // 담은 음식 미리보기(화면용 대략값). 열량 정보가 없는 음식은 0으로 더하지 않고 따로 센다.
+  const known = entries.filter(e => typeof e.food.per_100g?.energy === 'number' && Number(e.grams) >= 0)
+  const previewKcal = known.reduce((sum, e) => sum + e.food.per_100g!.energy! * Number(e.grams) / 100, 0)
+  const unknownKcal = entries.length - known.length
   const date = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long', timeZone: 'Asia/Seoul' }).format(new Date())
 
   return <div className={`app-shell ${menuOpen?'menu-expanded':''}`}>
@@ -193,9 +213,9 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
       {view==='history'&&<History key={`${activeId}-${historyDay}`} initialDay={historyDay} data={data} onChange={setData}/>}
       {view==='insights'&&<Insights key={activeId} data={data} onView={setView} onAddFood={food=>{addFood(food);setView('meal');window.scrollTo(0,0)}}/>}
       {view==='meal'&&<><section className="hero" aria-labelledby="page-title">
-        <div><div className="eyebrow">FOOD DIARY</div>
+        <div>
           <h1 id="page-title">식사 기록과 영양 계산</h1>
-          <p>먹은 음식과 양을 더하고, 한 끼에 담긴 영양을 살펴보세요.</p>
+          <p>먹은 음식을 찾아 담고 양을 고르면, 한 끼에 담긴 영양을 계산해 드려요.</p>
           <div className={`connection ${health.status}`} role="status">
             <span className="status-dot" />{health.status === 'ok' ? `${format(health.count!)}개 식품 정보와 연결됐어요` : health.status === 'loading' ? '식품 정보를 연결하고 있어요' : '식품 정보 연결을 확인해주세요'}
             {health.status === 'error' && <button onClick={() => setConnectionAttempt(n => n + 1)}>다시 연결</button>}
@@ -203,7 +223,7 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
         </div>
       </section>
 
-      <div className="steps" aria-label="분석 순서"><span><b>01</b> 음식 찾기</span><ChevronRight size={15} /><span><b>02</b> 섭취량 입력</span><ChevronRight size={15} /><span><b>03</b> 영양 확인</span></div>
+      <ol className="steps" aria-label="기록 순서">{['음식 찾기', '먹은 양 고르기', '영양 확인'].map((label, i) => <li key={label} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}><b>{i < step ? <Check size={12} /> : i + 1}</b> {label}{i < 2 && <ChevronRight size={15} aria-hidden="true" />}</li>)}</ol>
 
       <div className="workspace">
         <section className="panel search-panel" aria-labelledby="search-title">
@@ -221,7 +241,7 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
                 {results.items.length ? <ul className="food-list">{results.items.map(food => {
                   const added = entries.some(e => e.food.food_code === food.food_code)
                   // 2026-12-08: 출처·코드 대신 종류 꼬리표와 100g당 열량을 보여 같은 이름을 구분한다. 이름을 누르면 상세 팝업.
-                  return <li key={food.food_code} className="food-row"><div className="food-symbol"><Salad size={21} /></div>
+                  return <li key={food.food_code} className="food-row">
                     <div className="food-info"><button className="food-name-button" aria-haspopup="dialog" aria-label={`${readName(food)} 자세히 보기`} onClick={() => setDetail(food)}><strong>{food.food_name}</strong></button>
                       {(food.kind || food.category) && <span className="food-meta">{food.kind && <span className={`food-kind ${food.kind}`}>{kindLabel(food)}</span>}{companyText(food) ? <span className="food-company">{companyText(food)}</span> : food.category && <span className="food-category">{food.category}</span>}{weightText(food) && <span className="food-weight">중량 {weightText(food)}</span>}</span>}</div>
                     {(() => { const main = mainPortion(food)
@@ -229,19 +249,20 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
                         : <span className="food-kcal">{perHundredText(food, 'energy', 'kcal')}<small>100g당</small></span> })()}<button className={`add-button ${added ? 'added' : ''}`} disabled={added} onClick={() => addFood(food)} aria-label={`${readName(food)} ${added ? '담김' : '추가'}`}>{added ? <Check size={16} /> : <Plus size={17} />}<span>{added ? '담김' : '추가'}</span></button></li>
                 })}</ul> : <div className="empty-state"><Search size={30} /><h3>검색된 음식이 없어요</h3><p>다른 이름이나 더 짧은 검색어로 찾아보세요.</p></div>}
                 {results.total > PAGE_SIZE && <div className="pagination"><button aria-label="이전 페이지" disabled={!results.offset} onClick={() => void search(searchedQuery, Math.max(0, results.offset - PAGE_SIZE))}><ArrowLeft size={16} /></button><span>{Math.floor(results.offset / PAGE_SIZE) + 1} <i>/</i> {Math.ceil(results.total / PAGE_SIZE)}</span><button aria-label="다음 페이지" disabled={results.offset + PAGE_SIZE >= results.total} onClick={() => void search(searchedQuery, results.offset + PAGE_SIZE)}><ArrowRight size={16} /></button></div>}
-              </> : !searchError && <div className="empty-state initial"><div className="empty-icon"><Salad size={34} strokeWidth={1.4} /></div><h3>오늘 먹은 음식을 찾아보세요</h3><p>음식을 검색하고 <b>추가</b>를 누르면<br />오른쪽에서 섭취량을 입력할 수 있어요.</p><span className="empty-caption">한 끼를 알아가는 작은 시작</span></div>}
+              </> : !searchError && <div className="empty-state initial"><div className="empty-icon"><Salad size={34} strokeWidth={1.4} /></div><h3>오늘 먹은 음식을 찾아보세요</h3><p>음식을 검색하고 <b>추가</b>를 누르면<br />‘나의 한 끼’에서 먹은 양을 고를 수 있어요.</p></div>}
           </div>
-          <div className="panel-footnote"><ShieldCheck size={15} /> 공공 식품 데이터 기반 · 100g 기준 식품 제공</div>
+          <div className="panel-footnote"><ShieldCheck size={15} /> 식약처 공공 식품 데이터 · 1개·1회·g으로 양을 골라요</div>
         </section>
 
-        <section className="panel meal-panel" aria-labelledby="meal-title">
-          <div className="meal-header"><div><span className="meal-label">MY MEAL</span><h2 id="meal-title">나의 한 끼 <span>{entries.length}</span></h2></div><span className="meal-header-icon"><Utensils size={22} /></span></div>
+        <section ref={mealPanel} className="panel meal-panel" aria-labelledby="meal-title">
+          <div className="meal-header"><div><h2 id="meal-title" tabIndex={-1}>나의 한 끼 <span>{entries.length}</span></h2></div><span className="meal-header-icon"><Utensils size={22} /></span></div>
           <p className="meal-description">먹은 양을 개수로 고르거나 g으로 직접 적어 주세요.</p>
           {entries.length ? <ul className="entries">{entries.map(entry => <li key={entry.food.food_code}>
             <div className="entry-title"><strong>{entry.food.food_name}</strong><button className="remove-button" aria-label={`${entry.food.food_name} 삭제`} onClick={() => changeEntries(entries.filter(e => e.food.food_code !== entry.food.food_code))}><Trash2 size={16} /></button></div>
             {/* 2026-12-08: '1개·1회·100g'을 누르거나 g을 직접 적는다(큰 포장을 덜어 먹을 때). 저장은 그대로 g. */}
             <div className="portion-chips" role="group" aria-label={`${entry.food.food_name} 양 고르기`}>
-              {portionOptions(entry.food).flatMap(portion => (portion.key === 'hundred' ? [1] : portion.key === 'package' && !isSinglePackage(entry.food) ? [] : [0.5, 1, 2]).map(times => ({ portion, times })))
+              {/* 칩 줄이기(2026-12-08): 기본 단위만 ½·1·2, 나머지 단위는 1만. 큰 포장 '1개'는 덜어 먹으므로 칩을 두지 않는다. */}
+              {portionOptions(entry.food).flatMap((portion, index) => (portion.key === 'hundred' ? [1] : portion.key === 'package' && !isSinglePackage(entry.food) ? [] : index === 0 ? [0.5, 1, 2] : [1]).map(times => ({ portion, times })))
                 .map(({ portion, times }) => { const grams = String(Math.round(portion.grams * times * 10) / 10)
                   const label = portion.key === 'hundred' ? '100g' : `${times === 0.5 ? '½' : times}${portion.unit}`
                   return <button key={`${portion.key}-${times}`} type="button" aria-pressed={entry.grams === grams} className={entry.grams === grams ? 'chosen' : ''}
@@ -255,19 +276,22 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
           <div className="privacy-note"><ShieldCheck size={14} /> ‘식사 기록에 추가’를 눌러야 기록됩니다.</div>
         </section>
       </div>
+      {entries.length > 0 && !mealInView && <button type="button" className="meal-dock" onClick={goToMeal} aria-label={`담은 음식 ${entries.length}개, 먹은 양 고르러 가기`}>
+        <Utensils size={18} aria-hidden="true" /><span>담은 음식 <b>{entries.length}개</b>{known.length > 0 && <> · 약 {formatAmount(previewKcal, 'kcal')} kcal</>}{unknownKcal > 0 && <small> (열량 정보 없음 {unknownKcal}개)</small>}</span><span className="meal-dock-go">양 고르기 <ChevronRight size={16} aria-hidden="true" /></span>
+      </button>}
 
       <section className="analysis-section" aria-labelledby="analysis-title" aria-live="polite">
-        <div className="analysis-heading"><div><span className="section-eyebrow">A CLOSER LOOK AT YOUR MEAL</span><h2 id="analysis-title" tabIndex={-1}>한 끼에 담긴 영양</h2></div><span><CircleHelp size={15} /> 목표량 대비 평가가 아닌 섭취량 계산이에요.</span></div>
+        <div className="analysis-heading"><div><h2 id="analysis-title" tabIndex={-1}>한 끼에 담긴 영양</h2></div><span><CircleHelp size={15} /> 목표량 대비 평가가 아닌 섭취량 계산이에요.</span></div>
         {!calculation && <p className="analysis-placeholder">음식을 담고 ‘영양 합계 계산’을 누르면 아래에 결과가 나타나요.</p>}
         {hasMissing && <div className="missing-banner"><CircleAlert size={17} /><span>일부 성분 정보가 없어요. 누락된 값은 0으로 채우지 않고, 확인된 값만 합산했어요.</span></div>}
-        <div className="nutrient-grid">{nutrientLabels.map(([key, label]) => {
+        {calculation && <div className="nutrient-grid">{nutrientLabels.map(([key, label]) => {
           const nutrient = calculation?.totals[key]
           return <article key={key} className={`nutrient-card ${key === 'energy' ? 'energy-card' : ''}`}>
             <div className="nutrient-label">{key === 'energy' && <Flame size={15} />}{label}</div>
             <div className={`nutrient-value ${nutrient?.known_total === null ? 'unknown' : ''}`}>{!nutrient ? '—' : nutrient.known_total === null ? '정보 없음' : <>{formatAmount(nutrient.known_total, nutrient.unit)} <small>{nutrient.unit}</small></>}</div>
-            <span className="nutrient-note">{!nutrient ? '계산 전' : nutrient.status === 'missing' ? `누락 ${nutrient.missing_count}개` : nutrient.status === 'partial' ? `확인된 값의 합계 · 누락 ${nutrient.missing_count}개` : '입력한 섭취량 기준'}</span>
+            <span className="nutrient-note">{!nutrient ? '' : nutrient.status === 'missing' ? `누락 ${nutrient.missing_count}개` : nutrient.status === 'partial' ? `확인된 값의 합계 · 누락 ${nutrient.missing_count}개` : '입력한 섭취량 기준'}</span>
           </article>
-        })}</div>
+        })}</div>}
       </section>
 
       {calculation&&<section className="panel wellness-panel"><h2>이 한 끼를 기록하기</h2><label>식사 날짜<input type="date" max={today()} value={mealDate} onChange={e=>{setMealDate(e.target.value);setSaved(false)}}/></label><label>식사 구분<select value={mealKind} onChange={e=>{setMealKind(e.target.value);setSaved(false)}}>{['아침','점심','저녁','간식'].map(x=><option key={x}>{x}</option>)}</select></label><button className="calculate-button" disabled={saved||!mealDate||mealDate>today()} onClick={()=>{setData({...data,records:[...data.records,{id:crypto.randomUUID(),date:mealDate,kind:mealKind,calculation}]});setSaved(true)}}>{saved?'기록에 추가했어요':'식사 기록에 추가'}</button><p>계산 당시 음식·섭취량·출처 정보와 영양 합계를 보관합니다.</p></section>}

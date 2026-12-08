@@ -19,7 +19,7 @@ test('실제 검색 → 추가 → 150g 계산 → 변경 시 결과 초기화 �
   await expect(page.locator('.energy-card .nutrient-value')).toHaveText('206 kcal') // 계산값 205.5, kcal 정수 표시(2026-11-17)
   await page.screenshot({ path: '/tmp/nourishon-desktop.png', fullPage: true })
   await page.getByRole('spinbutton', { name: '국밥_돼지머리 섭취량' }).fill('200')
-  await expect(page.locator('.energy-card .nutrient-value')).toHaveText('—')
+  await expect(page.locator('.nutrient-card')).toHaveCount(0) // 양을 바꾸면 이전 결과를 지운다(계산 전 빈 카드는 보이지 않음, 2026-12-08)
   await page.getByRole('button', { name: '국밥_돼지머리 삭제' }).click()
   await expect(page.getByRole('button', { name: '영양 합계 계산' })).toBeDisabled()
   expect(errors).toEqual([])
