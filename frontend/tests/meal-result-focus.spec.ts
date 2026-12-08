@@ -13,7 +13,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const heading = page.getByRole('heading', { name: '한 끼에 담긴 영양' })
     await expect(heading).not.toBeInViewport()
     await page.getByRole('button', { name: '영양 합계 계산' }).click()
-    await expect(page.locator('.energy-card .nutrient-value')).toHaveText('137 kcal')
+    await expect(page.locator('.energy-card .nutrient-value')).toHaveText('1,233 kcal')   // 기본 섭취량 = 표준 1인분 900g(2026-12-08), 137 × 9
     await expect(heading).toBeFocused()
     if (reducedMotion === 'reduce') {
       // 부드러운 스크롤 없이 바로 이동했는지: 기다리지 않고 곧바로 화면 안에 있어야 한다.

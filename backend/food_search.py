@@ -79,6 +79,15 @@ def brand_of(row: dict) -> str | None:
     short = short_company(row.get("MAKER_NM"))
     return short if food_kind(row["FOOD_CD"]) == "dish" else known_brand(short)
 
+# 검색 목록에서 '완전히 같은 식품'을 한 줄로 보이기 위한 열(2026-12-08, 신라면 5줄 = 연도·공장별 신고, 값은 모두 같음).
+# 화면에 보이거나 계산에 쓰이는 값이 하나라도 다르면 다른 식품으로 둔다. 식품코드·신고일은 비교하지 않는다.
+DUPLICATE_FIELDS = ("FOOD_NM", "MAKER_NM", "IMPORTER_NM", "FOOD_CAT1_NM", "FOOD_WEIGHT", "FOOD_WEIGHT_UNIT",
+                    "SERVING_AMOUNT", "SERVING_UNIT", *NUTRIENTS)
+
+
+def duplicate_key(row: dict) -> str:
+    return json.dumps([food_kind(row["FOOD_CD"]), *(row.get(key) for key in DUPLICATE_FIELDS)], ensure_ascii=False)
+
 def food_summary(row: dict) -> dict:
     """검색 결과 한 줄. 같은 이름을 구분하도록 종류·분류·100g당 성분을 함께 준다(2026-12-08)."""
     return {"food_code": row["FOOD_CD"], "food_name": row["FOOD_NM"], "basis": "100g",
@@ -90,7 +99,8 @@ def food_summary(row: dict) -> dict:
             # 화면에 보이는 브랜드: 외식 메뉴(D)의 업체명은 가게 이름 그대로, 제품은 알려진 브랜드 목록에 있을 때만(backend/brands.py).
             "brand": brand_of(row),
             "maker_official": row.get("MAKER_NM"),   # 원본 업체명(화면에는 짧은 이름만 쓴다)
-            "weight": {"value": row["FOOD_WEIGHT"], "unit": row["FOOD_WEIGHT_UNIT"]} if row.get("FOOD_WEIGHT") else None}
+            "weight": {"value": row["FOOD_WEIGHT"], "unit": row["FOOD_WEIGHT_UNIT"]} if row.get("FOOD_WEIGHT") else None,
+            "serving": {"value": row["SERVING_AMOUNT"], "unit": row["SERVING_UNIT"]} if row.get("SERVING_AMOUNT") else None}
 
 
 def search_rank(terms: list[str], key: str, food_code: str, segments: str = "") -> tuple[int, int, int]:

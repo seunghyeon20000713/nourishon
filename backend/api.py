@@ -18,7 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from backend.food_search import food_summary, match_key, matches_terms, query_terms, search_rank, segment_key
+from backend.food_search import duplicate_key, food_summary, match_key, matches_terms, query_terms, search_rank, segment_key
 from backend.food_comparison import compare_foods
 from backend.food_catalog import DiskFoodCatalog
 from backend.meal import calculate_meal
@@ -28,7 +28,7 @@ from backend.weekly_guidance import WeeklyInput, weekly_guidance
 
 
 DEFAULT_DATA = (Path(__file__).resolve().parents[1] / "data/processed"
-                / "mfds-api-full-normalized-20261208/foods.json")
+                / "mfds-api-full-normalized-20261208b/foods.json")
 FoodCode = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
@@ -58,11 +58,13 @@ class FoodSummary(BaseModel):
     kind: Literal['dish', 'ingredient', 'product']   # 일반 음식 / 원재료 / 가공식품(제품)
     category: str | None
     per_100g: dict[str, float | None]   # 정보 없음은 None(0과 다름)
+    same_count: int = 1   # 값이 완전히 같아 한 줄로 합친 식품 수
     maker: str | None = None      # 화면용 짧은 업체명(㈜·농업회사법인·끝 괄호 제거)
     maker_official: str | None = None   # 원본 업체명
     brand: str | None = None   # 화면용 브랜드(외식 가게 이름 또는 알려진 브랜드 목록)
     importer: str | None = None   # 수입업체명(업체명이 없을 때만 의미 있음)
     weight: FoodWeight | None = None
+    serving: FoodWeight | None = None   # 1회 섭취참고량(식품 종류별 기준)
 
 
 class SearchResult(BaseModel):
@@ -80,6 +82,7 @@ class FoodCatalog:
         self.by_code = {}
         self.names = []
         self.segments = []
+        self.dups = []
         for index, row in enumerate(rows, 1):
             code = row["FOOD_CD"]
             if not code or code in self.by_code or row["NUT_CON_SRTR_QUA"] != "100g":
@@ -87,6 +90,7 @@ class FoodCatalog:
             self.by_code[code] = (index, row)
             self.names.append(match_key(row["FOOD_NM"]))
             self.segments.append(segment_key(row["FOOD_NM"]))
+            self.dups.append(duplicate_key(row))
 
     @property
     def count(self):
@@ -103,10 +107,13 @@ class FoodCatalog:
         found = sorted((search_rank(terms, name, row["FOOD_CD"], self.segments[index]), index)
                        for index, (row, name) in enumerate(zip(self.rows, self.names))
                        if matches_terms(terms, name))
-        items = []
-        for _, index in found[offset:offset + limit]:
-            items.append(food_summary(self.rows[index]))
-        return {"total": len(found), "offset": offset, "limit": limit, "items": items}
+        # 값이 완전히 같은 식품은 한 줄로(대표 = 가장 앞 순서). 같은 값이면 순위도 같아 정렬 뒤 첫 번째가 대표다.
+        groups = {}
+        for _, index in found:
+            groups.setdefault(self.dups[index], []).append(index)
+        unique = list(groups.values())
+        items = [{**food_summary(self.rows[group[0]]), "same_count": len(group)} for group in unique[offset:offset + limit]]
+        return {"total": len(unique), "offset": offset, "limit": limit, "items": items}
 
     def meal(self, entries: list[dict]) -> dict:
         selected = {}

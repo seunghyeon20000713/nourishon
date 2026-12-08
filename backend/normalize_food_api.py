@@ -56,6 +56,16 @@ def parse_food_weight(value) -> tuple[float | None, str | None]:
     return (number, "mL" if match.group(3).lower() == "ml" else "g") if number > 0 else (None, None)
 
 
+def parse_serving(value) -> tuple[float | None, str | None]:
+    """1회 섭취참고량(NUTRI_AMOUNT_SERVING) '30g'·'200ml' → (30.0, 'g'). 식품 종류별 기준값이다.
+    '생·숙면 200g, 건면 100g, …'처럼 표 전체가 적힌 것이나 '200ml(g)'처럼 단위가 모호한 것은 (None, None)."""
+    text = clean_text(value)
+    match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*(g|mL|ml)", text or "")
+    if not match or float(match.group(1)) <= 0:
+        return None, None
+    return float(match.group(1)), ("mL" if match.group(2).lower() == "ml" else "g")
+
+
 def normalize_rows(rows: list[dict]) -> tuple[list[dict], dict]:
     foods, excluded, seen = [], [], set()
     counts = {target: {"missing": 0, "zero": 0} for target, _, _ in FIELD_MAP.values()}
@@ -81,6 +91,7 @@ def normalize_rows(rows: list[dict]) -> tuple[list[dict], dict]:
             "MAKER_NM": clean_text(row.get("MAKER_NM")), "IMPORTER_NM": clean_text(row.get("IMP_MANUFAC_NM")),
         }
         food["FOOD_WEIGHT"], food["FOOD_WEIGHT_UNIT"] = parse_food_weight(row.get("Z10500"))
+        food["SERVING_AMOUNT"], food["SERVING_UNIT"] = parse_serving(row.get("NUTRI_AMOUNT_SERVING"))
         for source, (target, _, _) in FIELD_MAP.items():
             value = row[source]  # 열 자체가 없으면 오류. 측정값 결측과 구분한다.
             number = parse_nutrient_value(value)

@@ -222,3 +222,11 @@ body, .app-shell { background: var(--c-bg); color: var(--c-text); }
 .food-detail-actions{display:grid;gap:8px;margin-top:16px}
 .food-detail-actions .food-detail-add{margin-top:0}
 .food-detail-add.secondary{background:#fff;color:#2f5a2c;border:1px solid #cddcc4}
+/* 먹은 양 고르기(1개·1회·100g)와 직접 입력 (2026-12-08) */
+.food-kcal small+small{color:#8b9886}
+.portion-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.portion-chips button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:52px;min-height:44px;padding:4px 10px;border:1px solid #dbe5d2;border-radius:10px;background:#fff;color:#3f5a36;font-size:13px;font-weight:600;line-height:1.2}
+.portion-chips button small{font-size:12px;font-weight:400;color:#6f7d69}
+.portion-chips button.chosen{background:#e7f1df;border-color:#7fa66f;color:#24502a}
+.portion-estimate{font-size:12px;color:#6f7d69;margin:6px 0 0}
+.food-detail-note{font-size:12px;color:#6f7d69;margin:8px 0 0;line-height:1.6}
