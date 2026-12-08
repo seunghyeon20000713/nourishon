@@ -56,7 +56,7 @@ export function setupDemo() {
    if(path==='/foods') {
     const q=(url.searchParams.get('q')??'').trim().normalize('NFKC').toLowerCase()
     const found=foods.filter(food=>food.name.includes(q)||food.code===q),offset=Number(url.searchParams.get('offset')??0),limit=Number(url.searchParams.get('limit')??8)
-    return json({total:found.length,offset,limit,items:found.slice(offset,offset+limit).map(food=>({food_code:food.code,food_name:food.name,basis:'100g',source_name:'연습용 가상 자료 · 실제 식품 아님',updated_date:null}))})
+    return json({total:found.length,offset,limit,items:found.slice(offset,offset+limit).map(food=>({food_code:food.code,food_name:food.name,basis:'100g',source_name:'연습용 가상 자료 · 실제 식품 아님',updated_date:null,kind:'dish',category:null,per_100g:Object.fromEntries(keys.map(key=>[key,food[key]]))}))})
    }
    if(path==='/meals/calculate')return json(meal(body.entries))
    if(path==='/profile/estimate')return json(estimate(body))

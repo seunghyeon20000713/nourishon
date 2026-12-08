@@ -184,3 +184,32 @@ body, .app-shell { background: var(--c-bg); color: var(--c-text); }
   .assistant-input .calculate-button { min-height: var(--control-h); }
   .assistant-question { max-width: 100%; }
 }
+
+/* 음식 검색 결과: 종류 꼬리표·100g당 열량, 상세 팝업 (2026-12-08) */
+.food-name-button{display:block;max-width:100%;border:0;background:none;padding:0;text-align:left;color:inherit;cursor:pointer}
+.food-name-button strong{display:block;font-size:13px;font-weight:600;color:#42523f;line-height:1.7;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:#cbd8c0;text-underline-offset:3px}
+.food-name-button:hover strong{text-decoration-color:#6d956a}
+.food-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
+.food-kind{display:inline-block;font-size:12px;font-weight:600;line-height:1;padding:4px 7px;border-radius:999px;white-space:nowrap}
+.food-kind.dish{background:#e7f1df;color:#2f5f2c}
+.food-kind.ingredient{background:#f1ece0;color:#6b5525}
+.food-kind.product{background:#e6eef5;color:#2f5470}
+.food-category{font-size:12px;color:#6f7d69}
+.food-kcal{display:flex;flex-direction:column;align-items:flex-end;font-size:13px;font-weight:600;color:#3f5a36;white-space:nowrap}
+.food-kcal small{font-size:12px;font-weight:400;color:#74816d}
+.food-detail{width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 48px);border:0;border-radius:16px;padding:0;box-shadow:0 18px 50px #1d2b1a33;color:#2f3d2c}
+.food-detail::backdrop{background:#1d2b1a66}
+.food-detail-body{padding:22px}
+.food-detail-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.food-detail-head .food-category{margin-left:6px}
+.food-detail-head h2{font-size:19px;margin:10px 0 0;letter-spacing:-.5px;overflow-wrap:anywhere}
+.food-detail-close{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:10px;background:#f2f5ee;color:#55704d;flex:none}
+.food-detail-help{font-size:13px;line-height:1.7;color:#5d6c58;background:#f8faf5;border-radius:10px;padding:10px 12px;margin:14px 0}
+.food-detail-table{width:100%;border-collapse:collapse;font-size:14px}
+.food-detail-table caption{text-align:left;font-size:12px;color:#6f7d69;padding-bottom:6px}
+.food-detail-table th{text-align:left;font-weight:500;color:#5d6c58;padding:9px 0;border-bottom:1px solid #eef1e9}
+.food-detail-table td{text-align:right;font-weight:600;padding:9px 0;border-bottom:1px solid #eef1e9}
+.food-detail-table tr.energy th,.food-detail-table tr.energy td{font-size:16px;color:#2f5a2c}
+.food-detail-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;margin-top:16px;border:0;border-radius:10px;background:var(--green);color:#fff;font-size:14px;font-weight:600}
+.food-detail-add:disabled{background:#e9eee2;color:#6f7d69}
+.food-detail-source{font-size:12px;color:#7a8774;margin:12px 0 0;line-height:1.6;overflow-wrap:anywhere}

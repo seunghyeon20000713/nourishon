@@ -18,7 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from backend.food_search import match_key, matches_terms, query_terms, search_rank, segment_key
+from backend.food_search import food_summary, match_key, matches_terms, query_terms, search_rank, segment_key
 from backend.food_comparison import compare_foods
 from backend.food_catalog import DiskFoodCatalog
 from backend.meal import calculate_meal
@@ -50,6 +50,9 @@ class FoodSummary(BaseModel):
     source_name: str | None
     reference_date: str | None
     updated_date: str | None
+    kind: Literal['dish', 'ingredient', 'product']   # 일반 음식 / 원재료 / 가공식품(제품)
+    category: str | None
+    per_100g: dict[str, float | None]   # 정보 없음은 None(0과 다름)
 
 
 class SearchResult(BaseModel):
@@ -92,11 +95,7 @@ class FoodCatalog:
                        if matches_terms(terms, name))
         items = []
         for _, index in found[offset:offset + limit]:
-            row = self.rows[index]
-            items.append({"food_code": row["FOOD_CD"], "food_name": row["FOOD_NM"],
-                          "basis": "100g", "source_name": row["SRC_NM"],
-                          "reference_date": row["CRTR_YMD"],
-                          "updated_date": row.get("UPDATE_DATE")})
+            items.append(food_summary(self.rows[index]))
         return {"total": len(found), "offset": offset, "limit": limit, "items": items}
 
     def meal(self, entries: list[dict]) -> dict:

@@ -5,6 +5,8 @@ import json
 import unicodedata
 from pathlib import Path
 
+from backend.prepare_food_sample import NUTRIENTS
+
 
 def _normalize_name(value: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
@@ -34,13 +36,38 @@ def segment_key(name: str) -> str:
     return "".join("|" + match_key(part) for part in parts)
 
 
+# 식품코드 첫 글자로 나눈 종류(식약처 DB 그룹: D 음식, R 원재료성, P 가공식품). search_rank의 순서 규칙과 같다.
+FOOD_KINDS = {"D": "dish", "R": "ingredient"}
+
+
+def food_kind(food_code: str) -> str:
+    return FOOD_KINDS.get(food_code[:1], "product")
+
+
+def _per_100g(raw) -> float | None:
+    """100g당 값. 비어 있으면 None(정보 없음)으로 두고 0으로 바꾸지 않는다."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    if type(raw) not in (str, int, float):
+        raise TypeError("영양성분은 숫자 또는 숫자 문자열이어야 합니다.")
+    return float(raw)
+
+
+def food_summary(row: dict) -> dict:
+    """검색 결과 한 줄. 같은 이름을 구분하도록 종류·분류·100g당 성분을 함께 준다(2026-12-08)."""
+    return {"food_code": row["FOOD_CD"], "food_name": row["FOOD_NM"], "basis": "100g",
+            "source_name": row["SRC_NM"], "reference_date": row["CRTR_YMD"], "updated_date": row.get("UPDATE_DATE"),
+            "kind": food_kind(row["FOOD_CD"]), "category": row.get("FOOD_CAT1_NM") or None,
+            "per_100g": {name: _per_100g(row.get(key)) for key, (name, _) in NUTRIENTS.items()}}
+
+
 def search_rank(terms: list[str], key: str, food_code: str, segments: str = "") -> tuple[int, int, int]:
     """보여줄 순서: 이름이 같음 → 검색어로 시작 → 밑줄 뒤 부분이 검색어로 시작 → 포함.
     같은 단계는 음식(D) → 원재료(R) → 가공식품(P), 짧은 이름 먼저.
     밑줄 뒤 부분을 '검색어로 시작'과 같은 단계로 두면 '도넛_우유 도넛'이 '우유, 저지방우유'보다 앞서서(실측) 한 단계 뒤에 둔다(2026-11-17)."""
     joined = "".join(terms)
     tier = 0 if key == joined else 1 if key.startswith(joined) else 2 if "|" + joined in segments else 3
-    kind = {"D": 0, "R": 1}.get(food_code[:1], 2)
+    kind = {"dish": 0, "ingredient": 1}.get(food_kind(food_code), 2)
     return tier, kind, len(key)
 
 
