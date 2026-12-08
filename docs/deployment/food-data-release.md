@@ -42,3 +42,21 @@ Release 첨부는 커밋과 달리 파일당 100MB 제한이 적용되지 않는
    - Permissions: Repository permissions → **Contents: Read-only** (Metadata: Read-only는 자동 포함). 나머지는 모두 No access
    - Expiration: 만료일 지정(예: 90일). 만료 전에 새로 발급해 Render 설정만 바꾼다.
 4. 토큰 값은 채팅·GitHub·문서에 붙여넣지 않는다. Render 환경변수 화면에만 입력한다.
+
+## 2026-12-08 새 정제본 `food-20261208` (업체명·식품중량 추가)
+
+- 왜: 같은 이름 제품(예: '현미밥' 제품 2개)을 구분하려면 업체명이 필요했다. 원본 수집본(`mfds-api-full-20261105-size500`)에는 이미 있었고 정제본에만 빠져 있었다. 그래서 **다시 수집하지 않고 같은 원본을 다시 정제**했다.
+- 추가 열: `MAKER_NM`(업체명), `IMPORTER_NM`(수입업체명), `FOOD_WEIGHT`·`FOOD_WEIGHT_UNIT`(식품중량, `130.000g` → 130, g. mL은 g로 바꾸지 않음). 정제 규칙 버전 `mfds-15127578-2026-12-08`.
+- 검증(로컬): 건수·제외·검토·결측·0 집계가 이전 정제본과 같음. 290,871행 모두 **기존 열 값이 한 글자도 다르지 않음**(새 열만 추가). 업체명 278,768행, 업체명 없이 수입업체만 6,614행, 식품중량(g) 270,737행. 100g 기준 식품에는 mL 중량이 없었다.
+- 묶음: `data/release/food-data-20261208.tar.gz` 14,234,981 bytes, SHA-256 `b254906ae900abb42cb08cea8adfde3a1f7d530ac31d2bb5c75c32f30117b624`(두 번 묶어 같음). `foods.json` 149.4MB → 181.6MB.
+- 비공개 저장소에 Release `food-20261208` 생성(이전 `food-20261105`는 그대로 둠 → 되돌리려면 태그만 바꾸면 됨). `fetch`로 실제 내려받아 SHA-256 일치·`foods.json` 바이트 동일 확인(개발자 PC의 `gh` 로그인 토큰 사용).
+- 순서 안전성: 새 코드는 예전 정제본(새 열 없음)에서도 동작한다(업체·중량이 안 보일 뿐). 그래서 코드 배포와 Render 설정 변경 순서가 바뀌어도 서버가 멈추지 않는다 — 테스트로 확인.
+
+**Render에서 바꿀 값 (개발자, 비밀값 아님)**
+| 환경변수 | 새 값 |
+| --- | --- |
+| `NOURISHON_FOOD_RELEASE_TAG` | `food-20261208` |
+| `NOURISHON_FOOD_RELEASE_ASSET` | `food-data-20261208.tar.gz` |
+| `NOURISHON_FOOD_RELEASE_SHA256` | `b254906ae900abb42cb08cea8adfde3a1f7d530ac31d2bb5c75c32f30117b624` |
+
+토큰(`NOURISHON_FOOD_RELEASE_TOKEN`)은 같은 저장소 읽기 권한이라 바꾸지 않는다. 메모리: 식품 조회는 디스크 SQLite라 파일이 커져도 메모리 사용은 크게 늘지 않을 것으로 보지만 **Render에서 측정하지 않았다**. 배포 후 `/api/ready`·검색 시간을 확인한다.
