@@ -45,6 +45,24 @@ class DiskCatalogTests(unittest.TestCase):
             with self.assertRaises(LookupError):catalog.meal([{'food_code':'없는 코드','intake_g':1}])
             with self.assertRaises(ValueError):catalog.search('   ',0,1)
 
+    def test_search_scans_only_small_index_table(self):
+        # 2026-12-08 검색 속도: 검색은 이름·순서용 값만 담은 food_index를 훑고, 원본 JSON(payload)은 고른 줄만 꺼낸다.
+        with sqlite3.connect(self.catalog.path) as connection:
+            columns={row[1] for row in connection.execute('PRAGMA table_info(food_index)')}
+            self.assertEqual(columns,{'position','name','segments','kind','dup'})
+            plan=' '.join(row[3] for row in connection.execute("EXPLAIN QUERY PLAN SELECT count(DISTINCT dup) FROM food_index WHERE instr(name,?)>0",('두부',)))
+            self.assertIn('food_index',plan)
+            self.assertNotIn('foods',plan.replace('food_index',''))
+        # 값이 완전히 같은 식품은 여전히 한 줄로 센다(묶음 번호가 정수로 바뀌어도 같음).
+        twin=dict(self.rows[2],FOOD_CD='e')
+        self.write(self.rows+[twin])
+        catalog=DiskFoodCatalog(self.path,len(self.rows)+1)
+        try:
+            self.assertEqual(catalog.search('연습 두부',0,5),FoodCatalog(self.rows+[twin]).search('연습 두부',0,5))
+            self.assertIn(2,[item['same_count'] for item in catalog.search('연습 두부',0,5)['items']])
+        finally:
+            catalog.close()
+
     def test_threaded_requests(self):
         def query(_):
             return self.catalog.search('두부',0,2),self.catalog.compare('두부','sodium',0,2)
