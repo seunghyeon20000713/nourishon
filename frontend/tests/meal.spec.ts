@@ -1,4 +1,4 @@
-import {openProfiles, goToView} from './ui'
+import {openProfiles, goToView, saveMeal} from './ui'
 import { expect, test } from '@playwright/test'
 
 test('실제 검색 → 추가 → 150g 계산 → 변경 시 결과 초기화 → 삭제', async ({ page }) => {
@@ -118,7 +118,7 @@ test('profile and meal records connect to analysis with optional browser storage
   await page.getByRole('button',{name:'검색',exact:true}).click()
   await page.getByRole('button',{name:/국밥_돼지머리 추가/}).first().click()
   await page.getByRole('button',{name:'영양 합계 계산'}).click()
-  await page.getByRole('button',{name:'식사 기록에 추가',exact:true}).click()
+  await saveMeal(page)
   await page.getByRole('button',{name:'기록과 분석',exact:true}).click()
   await expect(page.getByRole('heading',{name:/아침/})).toBeVisible()
   await openProfiles(page)
@@ -196,7 +196,7 @@ test('로컬 프로필별 기록 분리와 체중 측정 이력', async ({page})
   await page.getByRole('button',{name:'검색',exact:true}).click()
   await page.getByRole('button',{name:'국밥_돼지머리 추가',exact:true}).click()
   await page.getByRole('button',{name:'영양 합계 계산'}).click()
-  await page.getByRole('button',{name:'식사 기록에 추가',exact:true}).click()
+  await saveMeal(page)
   await page.getByRole('button',{name:'영양 대시보드',exact:true}).click()
   await expect(page.locator('.journal-summary')).toContainText('1,233')   // 표준 1인분 900g
   await openProfiles(page)

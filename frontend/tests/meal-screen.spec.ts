@@ -60,3 +60,37 @@ test('데스크톱: 담은 음식 띠는 보이지 않는다(나의 한 끼가 �
   await expect(page.locator('.meal-dock')).toBeHidden()
   await page.screenshot({ path: `${CAPTURE}/3-added-1440.png`, fullPage: true })
 })
+
+// 2026-12-08 B: '언제 드셨나요?'(날짜·끼니)를 담은 음식 바로 아래에서 고르고, 버튼 하나로 계산+기록한다(예전 3번).
+test('끼니를 고르고 버튼 하나로 기록한다(계산 버튼을 먼저 누르지 않아도 됨)', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-08T03:30:00Z'))   // 한국 시각 12:30 → 기본 끼니 '점심'
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#dashboard')
+  await goToView(page, '식사 분석')
+  await page.getByRole('textbox', { name: '음식 이름' }).fill('현미밥')
+  await page.getByRole('button', { name: '검색', exact: true }).click()
+  await page.getByRole('button', { name: '현미밥 CJ제일제당 추가' }).click()
+  await page.getByRole('button', { name: /담은 음식 1개/ }).click()
+  await expect(page.locator('#meal-title')).toBeInViewport()
+  await page.locator('.meal-when').scrollIntoViewIfNeeded()
+
+  const kinds = page.getByRole('radiogroup', { name: '식사 구분' })
+  await expect(kinds.getByRole('radio', { name: '점심' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('button', { name: '오늘', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.screenshot({ path: `${CAPTURE.replace('after-A', 'after-B')}/1-when-390.png` })
+
+  await page.getByRole('button', { name: '어제', exact: true }).click()
+  await kinds.getByRole('radio', { name: '저녁' }).click()
+  await expect(page.getByLabel('식사 날짜')).toHaveValue('2026-12-07')
+  const calculated = page.waitForResponse(response => response.url().endsWith('/api/meals/calculate') && response.ok())
+  await page.getByRole('button', { name: '어제 저녁으로 기록하기' }).click()
+  await calculated
+  await expect(page.getByRole('status').filter({ hasText: '어제 저녁에 기록했어요.' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '어제 저녁에 기록했어요' })).toBeDisabled()   // 같은 기록을 두 번 넣지 않게
+  await expect(page.locator('.energy-card .nutrient-value')).toHaveText('195 kcal')
+  await page.screenshot({ path: `${CAPTURE.replace('after-A', 'after-B')}/2-saved-390.png`, fullPage: true })
+
+  await page.getByRole('button', { name: '기록 관리에서 보기' }).click()
+  await expect(page.getByRole('heading', { name: /저녁/ })).toBeVisible()
+  await expect(page.getByLabel('조회 날짜')).toHaveValue('2026-12-07')
+})

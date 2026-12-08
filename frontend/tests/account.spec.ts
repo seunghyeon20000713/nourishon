@@ -1,4 +1,4 @@
-import {openAccount} from './ui'
+import {openAccount, saveMeal} from './ui'
 import { test, expect } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -58,7 +58,7 @@ test('가입 → DB 기록 → 활동 계획 → 재로그인과 계정 분리',
   await page.getByRole('button',{name:'검색',exact:true}).click()
   await page.getByRole('button',{name:'국밥_돼지머리 추가',exact:true}).click()
   await page.getByRole('button',{name:'영양 합계 계산'}).click()
-  await page.getByRole('button',{name:'식사 기록에 추가',exact:true}).click()
+  await saveMeal(page)
   await expect(page.getByText('계정 기록 · 저장 완료',{exact:true})).toBeVisible()
   await page.getByRole('button',{name:'기록과 분석',exact:true}).click()
   await page.getByRole('button',{name:'기록 수정',exact:true}).click()

@@ -1,3 +1,4 @@
+import { saveMeal } from './ui'
 import { test, expect } from '@playwright/test'
 
 test('첫 이용 안내가 프로필 계산과 첫 식사 기록을 반영한다', async ({ page }) => {
@@ -23,7 +24,7 @@ test('첫 이용 안내가 프로필 계산과 첫 식사 기록을 반영한다
   await page.getByRole('button', { name: '검색', exact: true }).click()
   await page.getByRole('button', { name: /국밥_돼지머리 추가/ }).first().click()
   await page.getByRole('button', { name: '영양 합계 계산' }).click()
-  await page.getByRole('button', { name: '식사 기록에 추가', exact: true }).click()
+  await saveMeal(page)
   await page.getByRole('button', { name: '영양 대시보드', exact: true }).click()
   await expect(guide.locator('summary')).toContainText('첫 이용 준비 완료')
   await expect(guide).not.toHaveAttribute('open')

@@ -25,6 +25,12 @@ const PAGE_SIZE = 8
 const readName = (food: Food) => [food.food_name, companyText(food)].filter(Boolean).join(' ')
 const nutrientLabels = [ ['energy', '열량'], ['protein', '단백질'], ['fat', '지방'],
   ['carbohydrate', '탄수화물'], ['sugar', '당류'], ['fiber', '식이섬유'], ['sodium', '나트륨'] ]
+// 기본 끼니는 지금 시각(한국)으로 고른다(서비스 자체 규칙, 2026-12-08). 사용자가 언제든 바꿀 수 있다.
+const MEAL_KINDS = ['아침', '점심', '저녁', '간식'] as const
+export function kindForHour(hour: number) { return hour >= 5 && hour < 10 ? '아침' : hour >= 10 && hour < 15 ? '점심' : hour >= 15 && hour < 21 ? '저녁' : '간식' }
+const seoulHour = () => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', hour: 'numeric', hourCycle: 'h23' }).format(new Date()))
+const yesterday = () => { const d = new Date(`${today()}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10) }
+const dayLabel = (date: string) => date === today() ? '오늘' : date === yesterday() ? '어제' : `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`
 const format = (n: number) => new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 }).format(n)
 
 export default function App() {
@@ -58,7 +64,7 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
   const {data,setData,profiles,activeId,register,select,persist,setPersist,storageError} = session.user ? serverProfiles : localProfiles
   const [nickname,setNickname] = useState('')
   const [mealDate,setMealDate] = useState(today())
-  const [mealKind,setMealKind] = useState('아침')
+  const [mealKind,setMealKind] = useState<string>(()=>kindForHour(seoulHour()))
   const [saved,setSaved] = useState(false)
   const [health, setHealth] = useState<{ status: 'loading' | 'ok' | 'error'; count?: number }>({ status: 'loading' })
   const [connectionAttempt, setConnectionAttempt] = useState(0)
@@ -150,12 +156,12 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     heading.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
     heading.focus({ preventScroll: true })
-  }, [calculation])
+  }, [calculation, saved])
 
-  async function calculate() {
-    if (!entries.length) return
+  async function calculate(): Promise<Calculation | null> {
+    if (!entries.length) return null
     if (entries.some(e => !e.grams.trim() || !Number.isFinite(Number(e.grams)) || Number(e.grams) < 0)) {
-      setCalculationError('섭취량은 0 이상의 숫자로 입력해주세요.'); return
+      setCalculationError('섭취량은 0 이상의 숫자로 입력해주세요.'); return null
     }
     calculationController.current?.abort()
     const controller = new AbortController()
@@ -168,13 +174,25 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
       })
       if (!response.ok) throw new Error()
       const data: Calculation = await response.json()
-      if (!controller.signal.aborted) { setCalculation(data); showResult.current = true }
+      if (!controller.signal.aborted) { setCalculation(data); showResult.current = true; return data }
     } catch {
       if (!controller.signal.aborted) setCalculationError('계산을 완료하지 못했어요. 입력과 연결 상태를 확인한 뒤 다시 시도해주세요.')
     } finally {
       if (!controller.signal.aborted) setCalculating(false)
     }
+    return null
   }
+
+  // 버튼 하나로 기록(2026-12-08 B): 계산 결과가 없으면 먼저 서버에서 계산하고, 그 결과를 고른 날짜·끼니로 저장한다.
+  // 예전: 추가 → '영양 합계 계산' → 맨 아래 날짜·끼니 → '식사 기록에 추가'(버튼 3번).
+  async function saveMeal() {
+    if (!entries.length || saved || !mealDate || mealDate > today()) return
+    const result = calculation ?? await calculate()
+    if (!result) return
+    setData({ ...data, records: [...data.records, { id: crypto.randomUUID(), date: mealDate, kind: mealKind, calculation: result }] })
+    setSaved(true); showResult.current = true
+  }
+  const mealWhen = `${dayLabel(mealDate)} ${mealKind}`
 
   function submit(event: FormEvent) { event.preventDefault(); void search(query) }
   const hasMissing = calculation && Object.values(calculation.totals).some(n => n.status !== 'complete')
@@ -257,6 +275,16 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
         <section ref={mealPanel} className="panel meal-panel" aria-labelledby="meal-title">
           <div className="meal-header"><div><h2 id="meal-title" tabIndex={-1}>나의 한 끼 <span>{entries.length}</span></h2></div><span className="meal-header-icon"><Utensils size={22} /></span></div>
           <p className="meal-description">먹은 양을 개수로 고르거나 g으로 직접 적어 주세요.</p>
+          <fieldset className="meal-when">
+            <legend>언제 드셨나요?</legend>
+            <div className="meal-when-days">
+              {[[today(), '오늘'], [yesterday(), '어제']].map(([value, label]) => <button key={label} type="button" aria-pressed={mealDate === value} className={mealDate === value ? 'chosen' : ''} onClick={() => { setMealDate(value); setSaved(false) }}>{label}</button>)}
+              <label><span className="sr-only">식사 날짜</span><input type="date" aria-label="식사 날짜" max={today()} value={mealDate} onChange={e => { setMealDate(e.target.value); setSaved(false) }} /></label>
+            </div>
+            <div className="meal-when-kinds" role="radiogroup" aria-label="식사 구분">
+              {MEAL_KINDS.map(kind => <button key={kind} type="button" role="radio" aria-checked={mealKind === kind} className={mealKind === kind ? 'chosen' : ''} onClick={() => { setMealKind(kind); setSaved(false) }}>{kind}</button>)}
+            </div>
+          </fieldset>
           {entries.length ? <ul className="entries">{entries.map(entry => <li key={entry.food.food_code}>
             <div className="entry-title"><strong>{entry.food.food_name}</strong><button className="remove-button" aria-label={`${entry.food.food_name} 삭제`} onClick={() => changeEntries(entries.filter(e => e.food.food_code !== entry.food.food_code))}><Trash2 size={16} /></button></div>
             {/* 2026-12-08: '1개·1회·100g'을 누르거나 g을 직접 적는다(큰 포장을 덜어 먹을 때). 저장은 그대로 g. */}
@@ -272,8 +300,9 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
             {typeof entry.food.per_100g?.energy === 'number' && Number(entry.grams) > 0 && <p className="portion-estimate">약 {formatAmount(entry.food.per_100g.energy * Number(entry.grams) / 100, 'kcal')} kcal · 정확한 합계는 아래 계산에서</p>}
           </li>)}</ul> : <div className="empty-meal"><span><Plus size={24} /></span><strong>아직 담은 음식이 없어요</strong><p>검색 결과에서 음식을 추가해주세요.</p></div>}
           {calculationError && <p className="inline-error" role="alert">{calculationError}</p>}
-          <button className="calculate-button" disabled={!entries.length || calculating} onClick={() => void calculate()}>{calculating ? <><LoaderCircle size={18} className="spin" /> 계산 중</> : <>영양 합계 계산 <ArrowRight size={18} /></>}</button>
-          <div className="privacy-note"><ShieldCheck size={14} /> ‘식사 기록에 추가’를 눌러야 기록됩니다.</div>
+          <button className="calculate-button" disabled={!entries.length || calculating || saved || !mealDate || mealDate > today()} onClick={() => void saveMeal()}>{calculating ? <><LoaderCircle size={18} className="spin" /> 계산 중</> : saved ? <><Check size={18} /> {mealWhen}에 기록했어요</> : <>{mealWhen}으로 기록하기 <ArrowRight size={18} /></>}</button>
+          <button type="button" className="secondary-button meal-preview-button" disabled={!entries.length || calculating} onClick={() => void calculate()}>영양 합계 계산</button>
+          <div className="privacy-note"><ShieldCheck size={14} /> ‘영양 합계 계산’은 저장하지 않고 결과만 보여 줘요.</div>
         </section>
       </div>
       {entries.length > 0 && !mealInView && <button type="button" className="meal-dock" onClick={goToMeal} aria-label={`담은 음식 ${entries.length}개, 먹은 양 고르러 가기`}>
@@ -282,7 +311,8 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
 
       <section className="analysis-section" aria-labelledby="analysis-title" aria-live="polite">
         <div className="analysis-heading"><div><h2 id="analysis-title" tabIndex={-1}>한 끼에 담긴 영양</h2></div><span><CircleHelp size={15} /> 목표량 대비 평가가 아닌 섭취량 계산이에요.</span></div>
-        {!calculation && <p className="analysis-placeholder">음식을 담고 ‘영양 합계 계산’을 누르면 아래에 결과가 나타나요.</p>}
+        {!calculation && <p className="analysis-placeholder">음식을 담고 기록하거나 ‘영양 합계 계산’을 누르면 여기에 결과가 나타나요.</p>}
+        {saved && calculation && <div className="saved-banner" role="status"><Check size={17} /><span>{mealWhen}에 기록했어요.</span><button type="button" onClick={() => { setHistoryDay(mealDate); setView('history') }}>기록 관리에서 보기</button></div>}
         {hasMissing && <div className="missing-banner"><CircleAlert size={17} /><span>일부 성분 정보가 없어요. 누락된 값은 0으로 채우지 않고, 확인된 값만 합산했어요.</span></div>}
         {calculation && <div className="nutrient-grid">{nutrientLabels.map(([key, label]) => {
           const nutrient = calculation?.totals[key]
@@ -294,7 +324,6 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
         })}</div>}
       </section>
 
-      {calculation&&<section className="panel wellness-panel"><h2>이 한 끼를 기록하기</h2><label>식사 날짜<input type="date" max={today()} value={mealDate} onChange={e=>{setMealDate(e.target.value);setSaved(false)}}/></label><label>식사 구분<select value={mealKind} onChange={e=>{setMealKind(e.target.value);setSaved(false)}}>{['아침','점심','저녁','간식'].map(x=><option key={x}>{x}</option>)}</select></label><button className="calculate-button" disabled={saved||!mealDate||mealDate>today()} onClick={()=>{setData({...data,records:[...data.records,{id:crypto.randomUUID(),date:mealDate,kind:mealKind,calculation}]});setSaved(true)}}>{saved?'기록에 추가했어요':'식사 기록에 추가'}</button><p>계산 당시 음식·섭취량·출처 정보와 영양 합계를 보관합니다.</p></section>}
       </>}
       </div>
       <footer className="page-footer"><span><Leaf size={15} /> NourishOn · 나를 위한 식생활의 시작</span><span>19~64세 일반 성인 대상 · 진단이나 치료 목적이 아닙니다.</span></footer>

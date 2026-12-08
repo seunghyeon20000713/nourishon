@@ -1,3 +1,4 @@
+import { saveMeal } from './ui'
 import { test, expect } from '@playwright/test'
 
 test('기록 수정의 취소·재계산·0g·오류 시 원본 유지', async ({ page }) => {
@@ -7,7 +8,7 @@ test('기록 수정의 취소·재계산·0g·오류 시 원본 유지', async (
   await page.getByRole('button', { name: '검색', exact: true }).click()
   await page.getByRole('button', { name: /국밥_돼지머리 추가/ }).first().click()
   await page.getByRole('button', { name: '영양 합계 계산' }).click()
-  await page.getByRole('button', { name: '식사 기록에 추가', exact: true }).click()
+  await saveMeal(page)
   await page.getByRole('button', { name: '기록과 분석', exact: true }).click()
   const record = page.locator('.record').first()
   const original = await record.locator('p').first().textContent()

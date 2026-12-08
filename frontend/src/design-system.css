@@ -253,3 +253,17 @@ ol.steps>li.done b{background:#dbe9d2;color:#2f6a43}
 @keyframes meal-dock-in{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.meal-dock{animation:none}}
 #main:has(.meal-dock){padding-bottom:160px}
+
+/* 음식 기록 화면 B: 언제 먹었는지 먼저 고르고 버튼 하나로 기록 (2026-12-08) */
+.meal-when{border:0;margin:0;padding:16px 0 4px;display:grid;gap:10px}
+.meal-when legend{padding:0;margin-bottom:10px;font-size:14px;font-weight:700;color:var(--c-text)}
+.meal-when-days,.meal-when-kinds{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.meal-when button{min-height:40px;min-width:52px;padding:0 14px;border:1px solid #dbe5d2;border-radius:999px;background:#fff;color:#3f5a36;font-size:14px;font-weight:600}
+.meal-when button.chosen{background:#e7f1df;border-color:#7fa66f;color:#24502a}
+.meal-when input[type=date]{min-height:40px;padding:0 10px;border:1px solid #dbe5d2;border-radius:10px;background:#fff;color:#3f5a36;font:inherit;font-size:14px}
+.meal-preview-button{width:100%;min-height:var(--control-h-sm);margin-top:8px;border:1px solid var(--c-border-strong);border-radius:var(--r-sm);background:var(--c-surface);color:#3f5a36;font-size:14px;font-weight:600}
+.meal-preview-button:not(:disabled):hover{background:#f3f8ee}
+.meal-preview-button:disabled{color:#a8b69b}
+.saved-banner{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:16px;padding:12px 14px;border-radius:10px;background:#e7f1df;color:#24502a;font-size:14px;font-weight:600}
+.saved-banner button{margin-left:auto;border:0;background:none;color:#19573f;font-size:14px;font-weight:700;text-decoration:underline;text-underline-offset:3px;min-height:36px}
+.meal-panel{scroll-margin-top:76px}
