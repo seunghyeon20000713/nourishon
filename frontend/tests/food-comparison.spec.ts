@@ -1,3 +1,4 @@
+import { saveMeal } from './ui'
 import { test, expect } from '@playwright/test'
 
 test('실제 음식 비교 → 성분 순서·페이지 → 식사 계산과 기록', async ({ page }) => {
@@ -32,7 +33,7 @@ test('실제 음식 비교 → 성분 순서·페이지 → 식사 계산과 기
   const meal=await (await calculation).json()
   expect(meal.foods[0].food_code).toBe(results.items[0].food_code)
   expect(meal.foods[0].intake_g).toBe(150)
-  await page.getByRole('button',{name:'식사 기록에 추가',exact:true}).click()
+  await saveMeal(page)
   await page.getByRole('button',{name:'기록과 분석',exact:true}).click()
   await expect(page.locator('.record').first()).toContainText('150g')
 })

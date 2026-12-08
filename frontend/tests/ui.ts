@@ -13,3 +13,10 @@ export async function goToView(page:Page,name:string){
  if(!await target.isVisible())await (await top.isVisible()?top:left).click()
  await target.click()
 }
+
+// 2026-12-08 B: 끼니를 고르고 버튼 하나("오늘 아침으로 기록하기")로 기록한다. 기본 끼니는 시각에 따라 바뀌므로 테스트는 끼니를 직접 고른다.
+export async function saveMeal(page:Page,kind='아침'){
+ await page.getByRole('radiogroup',{name:'식사 구분'}).getByRole('radio',{name:kind,exact:true}).click()
+ await page.getByRole('button',{name:/으로 기록하기$/}).click()
+ await page.getByRole('button',{name:/에 기록했어요$/}).waitFor()
+}
