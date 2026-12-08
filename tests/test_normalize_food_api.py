@@ -6,7 +6,7 @@ from pathlib import Path
 
 from backend.food_search import search_foods
 from backend.meal import calculate_meal
-from backend.normalize_food_api import normalize_collection, normalize_rows, parse_food_weight
+from backend.normalize_food_api import normalize_collection, normalize_rows, parse_food_weight, parse_serving
 
 
 def practice_row():
@@ -27,6 +27,16 @@ class NormalizeFoodApiTests(unittest.TestCase):
         self.assertEqual((old["MAKER_NM"], old["FOOD_WEIGHT"], old["FOOD_WEIGHT_UNIT"]), (None, None, None))
         self.assertEqual({k: v for k, v in food.items() if k not in ("MAKER_NM", "IMPORTER_NM", "FOOD_WEIGHT", "FOOD_WEIGHT_UNIT")},
                          {k: v for k, v in old.items() if k not in ("MAKER_NM", "IMPORTER_NM", "FOOD_WEIGHT", "FOOD_WEIGHT_UNIT")})
+
+    def test_serving_reference_only_when_one_clear_amount(self):
+        # 1회 섭취참고량은 식품 종류별 기준. 표 전체가 적혔거나 단위가 모호하면 쓰지 않는다(2026-12-08).
+        self.assertEqual(parse_serving("30g"), (30.0, "g"))
+        self.assertEqual(parse_serving("200ml"), (200.0, "mL"))
+        for value in ("200ml(g)", "생·숙면 200g, 건면 100g", "2식", "0g", "", None):
+            with self.subTest(value=value):
+                self.assertEqual(parse_serving(value), (None, None))
+        food = normalize_rows([{**practice_row(), "NUTRI_AMOUNT_SERVING": "30g"}])[0][0]
+        self.assertEqual((food["SERVING_AMOUNT"], food["SERVING_UNIT"]), (30.0, "g"))
 
     def test_food_weight_keeps_ml_and_rejects_odd_values(self):
         self.assertEqual(parse_food_weight("414.000mL"), (414.0, "mL"))   # mL을 g로 바꾸지 않는다

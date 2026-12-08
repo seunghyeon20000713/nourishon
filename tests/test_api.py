@@ -149,6 +149,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual([(i["maker"], i["importer"], i["weight"]) for i in items],
                          [("가상식품", None, {"value": 130.0, "unit": "g"}), (None, "가상수입", None), (None, None, None)])
         self.assertEqual(items[0]["maker_official"], "가상식품㈜")
+        self.assertEqual([i["serving"] for i in items], [None, None, None])   # 1회 참고량 열이 없으면 None
         self.assertEqual([i["brand"] for i in items], [None, None, None])   # 알려진 브랜드 목록에 없으면 화면에 보이지 않는다
 
     def test_invalid_search_parameters(self):

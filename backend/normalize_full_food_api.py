@@ -36,7 +36,7 @@ def normalize_full(source: Path, output: Path) -> dict:
     report = {"status": "in_progress", "source_directory": source.name,
               "source_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
               "input_count": 0, "output_count": 0, "excluded_basis_count": 0,
-              "quarantine_count": 0, "mapping_version": "mfds-15127578-2026-12-08",
+              "quarantine_count": 0, "mapping_version": "mfds-15127578-2026-12-08b",
               "review_rules_version": "nourishon-sanity-v1"}
     seen, categories, bases, reasons, groups = set(), Counter(), Counter(), Counter(), Counter()
     counts = {target: {"missing": 0, "zero": 0} for target, _, _ in FIELD_MAP.values()}
@@ -101,6 +101,8 @@ def normalize_full(source: Path, output: Path) -> dict:
                     groups[food["TYPE_NM"]] += 1
                     extras["maker"] += int(food["MAKER_NM"] is not None)
                     extras["importer_only"] += int(food["MAKER_NM"] is None and food["IMPORTER_NM"] is not None)
+                    if food["SERVING_UNIT"]:
+                        extras[f"serving_{food['SERVING_UNIT']}"] += 1
                     if food["FOOD_WEIGHT_UNIT"]:
                         extras[f"weight_{food['FOOD_WEIGHT_UNIT']}"] += 1
             foods_file.write("\n]\n")

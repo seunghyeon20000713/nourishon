@@ -99,7 +99,8 @@ def food_summary(row: dict) -> dict:
             # 화면에 보이는 브랜드: 외식 메뉴(D)의 업체명은 가게 이름 그대로, 제품은 알려진 브랜드 목록에 있을 때만(backend/brands.py).
             "brand": brand_of(row),
             "maker_official": row.get("MAKER_NM"),   # 원본 업체명(화면에는 짧은 이름만 쓴다)
-            "weight": {"value": row["FOOD_WEIGHT"], "unit": row["FOOD_WEIGHT_UNIT"]} if row.get("FOOD_WEIGHT") else None}
+            "weight": {"value": row["FOOD_WEIGHT"], "unit": row["FOOD_WEIGHT_UNIT"]} if row.get("FOOD_WEIGHT") else None,
+            "serving": {"value": row["SERVING_AMOUNT"], "unit": row["SERVING_UNIT"]} if row.get("SERVING_AMOUNT") else None}
 
 
 def search_rank(terms: list[str], key: str, food_code: str, segments: str = "") -> tuple[int, int, int]:

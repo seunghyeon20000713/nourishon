@@ -28,7 +28,7 @@ from backend.weekly_guidance import WeeklyInput, weekly_guidance
 
 
 DEFAULT_DATA = (Path(__file__).resolve().parents[1] / "data/processed"
-                / "mfds-api-full-normalized-20261208/foods.json")
+                / "mfds-api-full-normalized-20261208b/foods.json")
 FoodCode = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
@@ -64,6 +64,7 @@ class FoodSummary(BaseModel):
     brand: str | None = None   # 화면용 브랜드(외식 가게 이름 또는 알려진 브랜드 목록)
     importer: str | None = None   # 수입업체명(업체명이 없을 때만 의미 있음)
     weight: FoodWeight | None = None
+    serving: FoodWeight | None = None   # 1회 섭취참고량(식품 종류별 기준)
 
 
 class SearchResult(BaseModel):
