@@ -134,7 +134,9 @@ class ApiTests(unittest.TestCase):
         with TestClient(create_app(rows=rows)) as client:
             items = client.get("/foods", params={"q": "가상 즉석밥"}).json()["items"]
         self.assertEqual([(i["maker"], i["importer"], i["weight"]) for i in items],
-                         [("가상식품㈜", None, {"value": 130.0, "unit": "g"}), (None, "가상수입㈜", None), (None, None, None)])
+                         [("가상식품", None, {"value": 130.0, "unit": "g"}), (None, "가상수입", None), (None, None, None)])
+        self.assertEqual(items[0]["maker_official"], "가상식품㈜")
+        self.assertEqual([i["brand"] for i in items], [None, None, None])   # 알려진 브랜드 목록에 없으면 화면에 보이지 않는다
 
     def test_invalid_search_parameters(self):
         for params in ({"q": " "}, {"q": "두부", "limit": 101}, {"q": "두부", "offset": -1}, {}):

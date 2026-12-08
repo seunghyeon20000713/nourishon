@@ -2,9 +2,11 @@
 
 import argparse
 import json
+import re
 import unicodedata
 from pathlib import Path
 
+from backend.brands import known_brand
 from backend.prepare_food_sample import NUTRIENTS
 
 
@@ -53,6 +55,30 @@ def _per_100g(raw) -> float | None:
     return float(raw)
 
 
+# 화면용 짧은 업체명(2026-12-08 개발자 요청: '씨제이제일제당㈜'은 '씨제이제일제당'만, '(진천공장)' 같은 부가 설명은 빼기).
+# 회사 형태·법인 종류·끝의 괄호(공장·지점·나라)만 뗀다. '협동조합'은 이름의 일부(예: 서울우유협동조합)라 남긴다. 원본은 그대로 둔다.
+_LEGAL_FORMS = re.compile(
+    r"농업회사법인|영농조합법인|어업회사법인|주식회사|유한책임회사|유한회사|합자회사|합명회사|재단법인|사단법인"
+    r"|[㈜㈔㈕]|\((?:주|유|재|사|합)\)")
+_TRAILING_PAREN = re.compile(r"\s*\([^()]*\)\s*$")
+_ENGLISH_FORMS = re.compile(r"[,\s]*\b(?:CO\.?\s*,?\s*LTD|PTE\.?\s*LTD|PVT\.?\s*LTD|LTD|INC|CORP|CORPORATION|LIMITED|LLC|GMBH)\b\.?\s*$", re.I)
+
+
+def short_company(name: str | None) -> str | None:
+    if not name:
+        return None
+    short = _LEGAL_FORMS.sub(" ", name)
+    previous = None
+    while previous != short:   # '(주)OO(진천공장)(2)'처럼 끝 괄호가 여러 개일 수 있다
+        previous = short
+        short = _ENGLISH_FORMS.sub("", _TRAILING_PAREN.sub("", short))
+    short = " ".join(short.split()).strip(" ,.")
+    return short or name.strip()
+
+def brand_of(row: dict) -> str | None:
+    short = short_company(row.get("MAKER_NM"))
+    return short if food_kind(row["FOOD_CD"]) == "dish" else known_brand(short)
+
 def food_summary(row: dict) -> dict:
     """검색 결과 한 줄. 같은 이름을 구분하도록 종류·분류·100g당 성분을 함께 준다(2026-12-08)."""
     return {"food_code": row["FOOD_CD"], "food_name": row["FOOD_NM"], "basis": "100g",
@@ -60,7 +86,10 @@ def food_summary(row: dict) -> dict:
             "kind": food_kind(row["FOOD_CD"]), "category": row.get("FOOD_CAT1_NM") or None,
             "per_100g": {name: _per_100g(row.get(key)) for key, (name, _) in NUTRIENTS.items()},
             # 2단계(2026-12-08): 업체명·수입업체명·식품중량(정제본 20261208부터. 이전 정제본이면 None).
-            "maker": row.get("MAKER_NM"), "importer": row.get("IMPORTER_NM"),
+            "maker": short_company(row.get("MAKER_NM")), "importer": short_company(row.get("IMPORTER_NM")),
+            # 화면에 보이는 브랜드: 외식 메뉴(D)의 업체명은 가게 이름 그대로, 제품은 알려진 브랜드 목록에 있을 때만(backend/brands.py).
+            "brand": brand_of(row),
+            "maker_official": row.get("MAKER_NM"),   # 원본 업체명(화면에는 짧은 이름만 쓴다)
             "weight": {"value": row["FOOD_WEIGHT"], "unit": row["FOOD_WEIGHT_UNIT"]} if row.get("FOOD_WEIGHT") else None}
 
 
