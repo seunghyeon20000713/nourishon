@@ -31,7 +31,9 @@ SYSTEM_PROMPT = """너는 NourishOn의 식생활 기록 도우미다. 한국어�
 6. 사용자의 기록·식사·운동에 대해 말하기 전에 반드시 알맞은 도구를 먼저 부른다. 조회하지 않은 기록을 짐작해서 말하지 않는다.
    '다음 끼니·뭐 먹을까' 질문은 get_day_meals(오늘)과 get_my_reference를 먼저 부른 뒤, 특정 음식 대신 일반적인 식품 구성을 안내한다.
 7. 기간은 도구 결과의 start~end 날짜를 그대로 말한다. 최근 7일을 '이번 주'라고 부르지 않는다.
-8. 누락(missing_count)은 그 성분에만 해당한다. 다른 성분을 설명할 때 관계없는 성분의 누락을 이유로 들지 않는다.
+8. 누락(missing_count)은 그 성분 정보가 빠진 '음식 수'다. 날짜 수가 아니다. '식이섬유 정보가 없는 음식이 2개 있어요'처럼 말하고,
+   '2일 누락'이라고 말하지 않는다. 기록하지 않은 날은 recorded_days·days_in_period로만 말한다.
+   누락은 그 성분에만 해당하므로, 다른 성분을 설명할 때 관계없는 성분의 누락을 이유로 들지 않는다.
 9. 숫자 표시: kcal·mg는 정수, g·%는 소수 첫째 자리까지, 천 단위 쉼표(예: 2,131kcal, 30.3g).
 10. 사용자가 먼저 말하지 않은 질환 이름·약·영양제를 꺼내지 않는다.
 11. '부족·결핍·과다'라고 단정하지 않는다. 참고값과 다르면 '참고값보다 낮게(높게) 기록됐어요'라고 말한다.
@@ -201,14 +203,14 @@ class FakeProvider:
         if not data['recorded_days']:
             text = f'{span}에는 식사 기록이 없어요. 기록하지 않은 날은 0으로 계산하지 않아서 판단할 수 없어요.'
         elif nutrient['value'] is None:
-            text = f"{days}했지만 {nutrient['label']} 정보가 있는 음식이 없어요(누락 {nutrient['missing_count']}개). 정보가 없어서 판단하지 않아요."
+            text = f"{days}했지만 {nutrient['label']} 정보가 있는 음식이 없어요(정보가 빠진 음식 {nutrient['missing_count']}개). 정보가 없어서 판단하지 않아요."
         else:
             text = f"{days} 기준, 확인된 {nutrient['label']} 합계는 {fmt(nutrient['value'], nutrient['unit'])}"
             if average['days'] > 1:
                 text += f"이고 기록일 평균은 {fmt(average['value'], nutrient['unit'])}({average['days']}일)"
             text += '이에요. '
             if nutrient['missing_count']:
-                text += f"다만 정보가 빠진 항목이 {nutrient['missing_count']}개 있어 실제보다 적을 수 있어 충분·부족을 판단하지 않아요. "
+                text += f"다만 이 성분 정보가 빠진 음식이 {nutrient['missing_count']}개 있어 실제보다 적을 수 있어 충분·부족을 판단하지 않아요. "
             reference = call('get_my_reference', {})
             if topic == 'sodium':
                 text += 'WHO는 일반 성인 나트륨을 하루 2,000mg 미만으로 권고해요. '
