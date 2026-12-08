@@ -6,6 +6,7 @@ import { Exercise } from './Exercise'
 import { Assistant } from './Assistant'
 import { FoodDetail, companyText, kindLabel, perHundredText, weightText } from './FoodDetail'
 import type { SearchFood } from './FoodDetail'
+import { isSinglePackage, mainPortion, portionOptions } from './portions'
 import { Profile, History, Insights, today } from './Wellness'
 import { useLocalProfiles } from './localProfiles'
 const Dashboard = lazy(()=>import('./Dashboard').then(m=>({default:m.Dashboard})))
@@ -116,7 +117,8 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
     setSaved(false); setEntries(next); setCalculation(null); setCalculationError(''); setCalculating(false)
   }
 
-  function addFood(food: Food, grams = '100') {
+  // 기본 섭취량: 고를 수 있는 양 중 첫 번째(라면이면 1개, 큰 포장이면 1회 참고량, 정보가 없으면 100g).
+  function addFood(food: Food, grams = String(portionOptions(food)[0].grams)) {
     if (entries.some(e => e.food.food_code === food.food_code)) return false
     if (entries.length >= 100) { setCalculationError('한 번에 100개 음식까지 담을 수 있어요.'); return false }
     changeEntries([...entries, { food, grams }]); return true
@@ -222,7 +224,9 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
                   return <li key={food.food_code} className="food-row"><div className="food-symbol"><Salad size={21} /></div>
                     <div className="food-info"><button className="food-name-button" aria-haspopup="dialog" aria-label={`${readName(food)} 자세히 보기`} onClick={() => setDetail(food)}><strong>{food.food_name}</strong></button>
                       {(food.kind || food.category) && <span className="food-meta">{food.kind && <span className={`food-kind ${food.kind}`}>{kindLabel(food)}</span>}{companyText(food) ? <span className="food-company">{companyText(food)}</span> : food.category && <span className="food-category">{food.category}</span>}{weightText(food) && <span className="food-weight">중량 {weightText(food)}</span>}</span>}</div>
-                    <span className="food-kcal">{perHundredText(food, 'energy', 'kcal')}<small>100g당</small></span><button className={`add-button ${added ? 'added' : ''}`} disabled={added} onClick={() => addFood(food)} aria-label={`${readName(food)} ${added ? '담김' : '추가'}`}>{added ? <Check size={16} /> : <Plus size={17} />}<span>{added ? '담김' : '추가'}</span></button></li>
+                    {(() => { const main = mainPortion(food)
+                      return main ? <span className="food-kcal">{formatAmount(main.kcal, 'kcal')} kcal<small>{main.label}</small><small>100g당 {perHundredText(food, 'energy', 'kcal')}</small></span>
+                        : <span className="food-kcal">{perHundredText(food, 'energy', 'kcal')}<small>100g당</small></span> })()}<button className={`add-button ${added ? 'added' : ''}`} disabled={added} onClick={() => addFood(food)} aria-label={`${readName(food)} ${added ? '담김' : '추가'}`}>{added ? <Check size={16} /> : <Plus size={17} />}<span>{added ? '담김' : '추가'}</span></button></li>
                 })}</ul> : <div className="empty-state"><Search size={30} /><h3>검색된 음식이 없어요</h3><p>다른 이름이나 더 짧은 검색어로 찾아보세요.</p></div>}
                 {results.total > PAGE_SIZE && <div className="pagination"><button aria-label="이전 페이지" disabled={!results.offset} onClick={() => void search(searchedQuery, Math.max(0, results.offset - PAGE_SIZE))}><ArrowLeft size={16} /></button><span>{Math.floor(results.offset / PAGE_SIZE) + 1} <i>/</i> {Math.ceil(results.total / PAGE_SIZE)}</span><button aria-label="다음 페이지" disabled={results.offset + PAGE_SIZE >= results.total} onClick={() => void search(searchedQuery, results.offset + PAGE_SIZE)}><ArrowRight size={16} /></button></div>}
               </> : !searchError && <div className="empty-state initial"><div className="empty-icon"><Salad size={34} strokeWidth={1.4} /></div><h3>오늘 먹은 음식을 찾아보세요</h3><p>음식을 검색하고 <b>추가</b>를 누르면<br />오른쪽에서 섭취량을 입력할 수 있어요.</p><span className="empty-caption">한 끼를 알아가는 작은 시작</span></div>}
@@ -232,10 +236,19 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
 
         <section className="panel meal-panel" aria-labelledby="meal-title">
           <div className="meal-header"><div><span className="meal-label">MY MEAL</span><h2 id="meal-title">나의 한 끼 <span>{entries.length}</span></h2></div><span className="meal-header-icon"><Utensils size={22} /></span></div>
-          <p className="meal-description">실제로 먹은 양을 g 단위로 입력해주세요.</p>
+          <p className="meal-description">먹은 양을 개수로 고르거나 g으로 직접 적어 주세요.</p>
           {entries.length ? <ul className="entries">{entries.map(entry => <li key={entry.food.food_code}>
             <div className="entry-title"><strong>{entry.food.food_name}</strong><button className="remove-button" aria-label={`${entry.food.food_name} 삭제`} onClick={() => changeEntries(entries.filter(e => e.food.food_code !== entry.food.food_code))}><Trash2 size={16} /></button></div>
-            <label className="amount-label"><span>섭취량</span><span className="amount-input"><input type="number" min="0" step="any" inputMode="decimal" aria-label={`${entry.food.food_name} 섭취량`} value={entry.grams} onChange={event => changeEntries(entries.map(e => e.food.food_code === entry.food.food_code ? { ...e, grams: event.target.value } : e))} /><span>g</span></span></label>
+            {/* 2026-12-08: '1개·1회·100g'을 누르거나 g을 직접 적는다(큰 포장을 덜어 먹을 때). 저장은 그대로 g. */}
+            <div className="portion-chips" role="group" aria-label={`${entry.food.food_name} 양 고르기`}>
+              {portionOptions(entry.food).flatMap(portion => (portion.key === 'hundred' ? [1] : portion.key === 'package' && !isSinglePackage(entry.food) ? [] : [0.5, 1, 2]).map(times => ({ portion, times })))
+                .map(({ portion, times }) => { const grams = String(Math.round(portion.grams * times * 10) / 10)
+                  const label = portion.key === 'hundred' ? '100g' : `${times === 0.5 ? '½' : times}${portion.unit}`
+                  return <button key={`${portion.key}-${times}`} type="button" aria-pressed={entry.grams === grams} className={entry.grams === grams ? 'chosen' : ''}
+                    title={`${grams}g`} onClick={() => changeEntries(entries.map(e => e.food.food_code === entry.food.food_code ? { ...e, grams } : e))}>{label}{portion.key !== 'hundred' && <small>{formatAmount(Number(grams), 'g')}g</small>}</button> })}
+            </div>
+            <label className="amount-label"><span>직접 입력</span><span className="amount-input"><input type="number" min="0" step="any" inputMode="decimal" aria-label={`${entry.food.food_name} 섭취량`} value={entry.grams} onChange={event => changeEntries(entries.map(e => e.food.food_code === entry.food.food_code ? { ...e, grams: event.target.value } : e))} /><span>g</span></span></label>
+            {typeof entry.food.per_100g?.energy === 'number' && Number(entry.grams) > 0 && <p className="portion-estimate">약 {formatAmount(entry.food.per_100g.energy * Number(entry.grams) / 100, 'kcal')} kcal · 정확한 합계는 아래 계산에서</p>}
           </li>)}</ul> : <div className="empty-meal"><span><Plus size={24} /></span><strong>아직 담은 음식이 없어요</strong><p>검색 결과에서 음식을 추가해주세요.</p></div>}
           {calculationError && <p className="inline-error" role="alert">{calculationError}</p>}
           <button className="calculate-button" disabled={!entries.length || calculating} onClick={() => void calculate()}>{calculating ? <><LoaderCircle size={18} className="spin" /> 계산 중</> : <>영양 합계 계산 <ArrowRight size={18} /></>}</button>
