@@ -29,6 +29,10 @@ class TodayCardTests(unittest.TestCase):
         self.assertEqual((by_key['fiber']['percent'], by_key['fiber']['status']), (20, 'low'))           # 5/25
         self.assertEqual((by_key['sodium']['percent'], by_key['sodium']['status']), (105, 'high'))       # 2100/2000
         self.assertEqual(by_key['protein']['message'], '참고값보다 낮게 기록됐어요.')
+        # 출처 짝(2026-12-08 수정): 단백질·유지 에너지는 KDRI가 아니다. KDRI는 탄단지 비율에만 쓴다.
+        self.assertIn('HealthLink BC', by_key['protein']['source'])
+        self.assertIn('북미 DRI', by_key['energy']['source'])
+        self.assertNotIn('한국인 영양소 섭취기준', by_key['protein']['source'] + by_key['energy']['source'])
 
     def test_no_records_today_is_not_zero(self):
         result, by_key = cards('today', [full('2026-11-17', '점심', energy=600, protein=20, fiber=5, sodium=900)])

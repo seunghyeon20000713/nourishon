@@ -5,6 +5,7 @@
      → 빠른 질문 3가지면 결과 카드(assistant_cards.py) 붙이기 → 응답(기준일·면책 문구 포함).
 질문 원문과 답변은 저장하지 않는다. 사용 횟수만 센다.
 """
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -22,6 +23,8 @@ from backend.assistant_tools import ToolBox
 from backend.database import connect
 
 router = APIRouter()
+# 검사에 걸린 이유만 남긴다(걸린 숫자·낱말, 실패 종류). 질문·답변 원문과 사용자 정보는 남기지 않는다.
+log = logging.getLogger('nourishon.assistant')
 KST = timezone(timedelta(hours=9))
 
 REFUSAL = ('진단·처방·약·질환에 대한 판단은 도와드릴 수 없어요. 증상이 있거나 치료 중이라면 의사·임상영양사 등 전문가와 상담해 주세요. '
@@ -132,11 +135,14 @@ def ask(payload: Question, request: Request):
         notice = None
         try:
             reply = provider(request, cfg).answer(question, tools, day)
-        except ProviderError:
+        except ProviderError as error:
+            log.warning('assistant fallback reason=%s', error.reason)
             reply, notice = FakeProvider().answer(question, ToolBox(data, day), day), FALLBACK_NOTICE
-        if reply.provider != 'fake' and unknown_numbers(reply.text, question, reply.tool_calls, day):
+        if reply.provider != 'fake' and (bad := unknown_numbers(reply.text, question, reply.tool_calls, day)):
+            log.warning('assistant guard=number values=%s', bad[:5])
             reply, notice = FakeProvider().answer(question, ToolBox(data, day), day), NUMBER_NOTICE
-        elif reply.provider != 'fake' and medical_claims(reply.text):
+        elif reply.provider != 'fake' and (words := medical_claims(reply.text)):
+            log.warning('assistant guard=medical words=%s', sorted(set(words))[:5])
             reply, notice = FakeProvider().answer(question, ToolBox(data, day), day), MEDICAL_NOTICE
         if notice:
             conn.execute('UPDATE assistant_usage SET fallbacks=fallbacks+1 WHERE user_id=%s AND day=%s', (user['user_id'], day))

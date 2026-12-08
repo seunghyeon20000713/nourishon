@@ -49,8 +49,8 @@ def references(reference: dict) -> dict:
     """get_my_reference 결과 → 성분별 (참고값, 출처). 신체 정보가 없으면 열량·단백질은 None."""
     available = reference.get('available')
     return {
-        'energy': (reference.get('maintenance_kcal_estimate') if available else None, '내 정보로 계산한 유지 에너지 추정'),
-        'protein': (reference.get('protein_reference_g') if available else None, SOURCES['kdri']),
+        'energy': (reference.get('maintenance_kcal_estimate') if available else None, SOURCES['energy']),
+        'protein': (reference.get('protein_reference_g') if available else None, SOURCES['protein']),
         'fiber': (FIBER_REFERENCE_G, 'WHO Healthy diet'),
         'sodium': (SODIUM_REFERENCE_MG, 'WHO Healthy diet'),
     }

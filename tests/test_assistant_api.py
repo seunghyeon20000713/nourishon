@@ -148,11 +148,16 @@ class AssistantApiTests(unittest.TestCase):
         # 가드 ① 지어낸 숫자 → 기본 설명, ② 의료 표현 → 기본 설명, ③ 정상 답변 → 그대로 통과.
         _, csrf, profile = self.signup(self.client)
         self.app.state.assistant_provider = MadeUp()
-        body = self.ask(self.client, csrf, profile['id'], '오늘 나 어떻게 먹었어?').json()
+        with self.assertLogs('nourishon.assistant', 'WARNING') as logs:
+            body = self.ask(self.client, csrf, profile['id'], '오늘 나 어떻게 먹었어?').json()
+        self.assertEqual(logs.output, ["WARNING:nourishon.assistant:assistant guard=number values=['3,333']"])   # 걸린 숫자만, 원문 없음
         self.assertEqual((body['provider'], body['notice'], body['guard_passed']), ('fake', NUMBER_NOTICE, False))
         self.assertEqual(body['intent'], 'today')            # AI 문장을 버려도 카드는 남는다
         self.app.state.assistant_provider = Medical()
-        body = self.ask(self.client, csrf, profile['id'], '오늘 나 어떻게 먹었어?').json()
+        with self.assertLogs('nourishon.assistant', 'WARNING') as logs:
+            body = self.ask(self.client, csrf, profile['id'], '오늘 나 어떻게 먹었어?').json()
+        self.assertEqual(logs.output, ["WARNING:nourishon.assistant:assistant guard=medical words=['당뇨', '복용', '영양제', '치료']"])
+        self.assertNotIn('오늘 나 어떻게', '\n'.join(logs.output))
         self.assertEqual((body['provider'], body['notice'], body['guard_passed']), ('fake', MEDICAL_NOTICE, False))
         self.assertNotIn('영양제', body['answer'])
         self.assertIsNotNone(body['cards'])

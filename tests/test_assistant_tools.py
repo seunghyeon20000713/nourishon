@@ -165,6 +165,12 @@ class FakeProviderIntentTests(unittest.TestCase):
         self.assertIn('다음 끼니', reply.text)
         self.assertIn('열량', self.ask('어제 어땠어?').text)   # 날짜만 있는 질문은 예전처럼 열량으로 답한다
 
+    def test_lately_means_recent_seven_days(self):
+        # 평가 Q8: '요즘'을 오늘 하루로 읽던 문제. 최근 7일(오늘 포함)로 읽는다.
+        reply = self.ask('나 요즘 짜게 먹는 편이야?')
+        self.assertEqual(reply.tool_calls[0]['args'], {'start': '2026-11-12', 'end': '2026-11-18'})
+        self.assertIn('최근 7일', reply.text)
+
 
 class GeminiProviderTests(unittest.TestCase):
     def test_function_call_loop_sends_only_question_and_tool_numbers(self):
@@ -210,6 +216,8 @@ class SafetyTests(unittest.TestCase):
         calls = [{'name': 'get_period_nutrition', 'args': {'start': '2026-11-16', 'end': '2026-11-18'}, 'result': result}]
         self.assertEqual(unknown_numbers('나트륨 합계 2,800mg, 기록일 평균 1,400mg', '', calls, TODAY), [])
         self.assertEqual(unknown_numbers('하루 3,500mg을 넘었어요', '', calls, TODAY), ['3,500'])
+        # 출처 이름 속 연도는 지어낸 숫자가 아니다(평가 Q3: '2025'가 잘못 걸렸던 문제)
+        self.assertEqual(unknown_numbers('2025 한국인 영양소 섭취기준과 2024 Adult Compendium 기준이에요', '', calls, TODAY), [])
 
     def test_diagnosis_questions_are_refused_but_normal_ones_are_not(self):
         for question in ('당뇨인지 진단해줘', '혈압약 먹어도 돼?', '이 증상이면 무슨 병이야', '영양제 용량 알려줘', '임신 중인데 괜찮아?'):
@@ -231,7 +239,10 @@ class SafetyTests(unittest.TestCase):
         for text in ('이번 주 나트륨 합계는 2,800 mg이에요. 기록된 식사만 본 참고 설명이고 진단이나 처방이 아니에요.',
                      '2025 한국인 영양소 섭취기준의 일반 성인 참고값이며 개인 처방이 아니에요.',
                      '증상이 있거나 치료 중이라면 의사·임상영양사 등 전문가와 상담해 주세요.',
-                     '단백질이 참고값보다 낮게 기록됐어요.'):
+                     '단백질이 참고값보다 낮게 기록됐어요.',
+                     '개인별 처방은 아닙니다.', '맞춤 처방이 아님을 알려드려요.', '진단이나 처방을 대신할 수 없습니다.',
+                     '이는 개인별 맞춤 처방이 아닌 일반적인 참고값입니다.',
+                     '정확한 진단과 처방은 의사·임상영양사와 상담하세요.'):   # 재평가에서 잘못 막혔던 문장
             with self.subTest(text=text):
                 self.assertEqual(medical_claims(text), [])
         # 가짜 AI의 정해진 문장 틀도 전부 통과해야 한다.
