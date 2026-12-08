@@ -6,7 +6,7 @@ from contextlib import closing
 from itertools import tee
 from pathlib import Path
 
-from backend.food_search import match_key, query_terms, segment_key
+from backend.food_search import food_summary, match_key, query_terms, segment_key
 from backend.food_comparison import compare_foods
 from backend.meal import calculate_meal
 
@@ -123,9 +123,7 @@ class DiskFoodCatalog:
                 'LIMIT ? OFFSET ?', (*terms, joined, joined, joined, '|' + joined, limit, offset))
             items = []
             for (payload,) in selected:
-                row = json.loads(payload)
-                items.append({'food_code':row['FOOD_CD'], 'food_name':row['FOOD_NM'], 'basis':'100g',
-                              'source_name':row['SRC_NM'], 'reference_date':row['CRTR_YMD'], 'updated_date':row.get('UPDATE_DATE')})
+                items.append(food_summary(json.loads(payload)))
         return {'total':total, 'offset':offset, 'limit':limit, 'items':items}
 
     def compare(self, query: str, focus: str, offset: int, limit: int):

@@ -4,7 +4,7 @@ import unittest
 from datetime import date
 
 from backend.assistant import REFUSE_PATTERNS, scrub
-from backend.assistant_providers import FakeProvider, GeminiProvider, ProviderError, classify_intent, fmt, medical_claims, unknown_numbers
+from backend.assistant_providers import SYSTEM_PROMPT, FakeProvider, GeminiProvider, ProviderError, classify_intent, fmt, medical_claims, unknown_numbers
 from backend.assistant_tools import TOOL_SPECS, ToolBox, ToolError, ensure_safe_payload
 
 TODAY = date(2026, 11, 18)   # 수요일
@@ -111,7 +111,7 @@ class FakeProviderTests(unittest.TestCase):
         self.assertIn('56 g', reply.text)
         self.assertIn('어제(2026-11-17) 1일 중 1일', reply.text)   # 하루면 날짜 하나만
         fiber = self.ask('이번 주 식이섬유는?')
-        self.assertIn('정보가 빠진 항목이 1개', fiber.text)  # 결측이 있으면 판단하지 않는다고 말한다
+        self.assertIn('정보가 빠진 음식이 1개', fiber.text)  # 결측이 있으면 판단하지 않는다고 말한다
         self.assertIn('판단하지 않아요', fiber.text)
 
     def test_activity_and_no_records(self):
@@ -260,3 +260,23 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(fmt(1457.1, 'mg'), '1,457 mg')
         self.assertEqual(fmt(0.04, 'g'), '0.1 미만 g')
         self.assertEqual(fmt(19.0, 'g'), '19 g')
+
+
+class MissingCountMeaningTests(unittest.TestCase):
+    """2026-12-08: Gemini가 missing_count 2(누락 음식 2개)를 '2일 누락'으로 읽었다 → 뜻을 AI에게 분명히 알린다."""
+
+    def test_missing_count_counts_foods_not_days(self):
+        # 하루에 식이섬유 정보 없는 음식 2개 → 누락 2개, 기록한 날은 1일
+        data = {'records': [meal('2026-11-18', '점심', [food('가상 김밥', energy=300, fiber=None), food('가상 떡', energy=200, fiber=None)])]}
+        result = ToolBox(data, TODAY).run('get_period_nutrition', {'start': '2026-11-16', 'end': '2026-11-18'})
+        self.assertEqual((result['totals']['fiber']['missing_count'], result['recorded_days']), (2, 1))
+        reply = FakeProvider().answer('이번 주 식이섬유는?', ToolBox(data, TODAY), TODAY)
+        self.assertIn('정보가 빠진 음식 2개', reply.text)
+        self.assertNotIn('2일 누락', reply.text)
+
+    def test_prompt_and_tool_descriptions_say_food_count(self):
+        self.assertIn("'음식 수'다. 날짜 수가 아니다", SYSTEM_PROMPT)
+        described = {spec['name']: spec['description'] for spec in TOOL_SPECS}
+        for name in ('get_period_nutrition', 'get_day_meals', 'get_nutrition_review'):
+            with self.subTest(tool=name):
+                self.assertIn('누락 음식 수', described[name])

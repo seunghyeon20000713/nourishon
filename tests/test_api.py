@@ -113,6 +113,29 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("ENERC", data["items"][0])
         self.assertEqual(self.client.get("/foods", params={"q": "미일치"}).json()["total"], 0)
 
+    def test_search_shows_kind_and_per_100g_to_tell_same_names_apart(self):
+        # 2026-12-08: '현미밥' 3개(일반 음식 1, 제품 2)를 구분할 수 없었다 → 종류·분류·100g당 성분을 함께 준다.
+        rows = [practice_row("D-rice", "가상 현미밥"), {**practice_row("P-rice", "가상 현미밥"), "FOOD_CAT1_NM": "즉석식품류", "ENERC": 150},
+                practice_row("R-rice", "가상 현미밥 쌀")]
+        with TestClient(create_app(rows=rows)) as client:
+            items = client.get("/foods", params={"q": "가상 현미밥"}).json()["items"]
+        self.assertEqual([(i["food_code"], i["kind"]) for i in items], [("D-rice", "dish"), ("P-rice", "product"), ("R-rice", "ingredient")])
+        self.assertEqual(items[1]["category"], "즉석식품류")
+        self.assertIsNone(items[0]["category"])
+        self.assertEqual((items[1]["per_100g"]["energy"], items[0]["per_100g"]["energy"]), (150.0, 200.0))
+        self.assertIsNone(items[0]["per_100g"]["fiber"])     # 정보 없음은 0이 아니라 None
+        self.assertEqual(items[0]["per_100g"]["fat"], 0.0)   # 0으로 적힌 값은 0
+        self.assertEqual(set(items[0]["per_100g"]), {"energy", "protein", "fat", "carbohydrate", "sugar", "fiber", "sodium"})
+
+    def test_search_shows_maker_importer_and_weight(self):
+        rows = [{**practice_row("P-a", "가상 즉석밥"), "MAKER_NM": "가상식품㈜", "IMPORTER_NM": None, "FOOD_WEIGHT": 130.0, "FOOD_WEIGHT_UNIT": "g"},
+                {**practice_row("P-b", "가상 즉석밥"), "MAKER_NM": None, "IMPORTER_NM": "가상수입㈜", "FOOD_WEIGHT": None, "FOOD_WEIGHT_UNIT": None},
+                practice_row("P-c", "가상 즉석밥")]   # 예전 정제본처럼 열이 없는 행
+        with TestClient(create_app(rows=rows)) as client:
+            items = client.get("/foods", params={"q": "가상 즉석밥"}).json()["items"]
+        self.assertEqual([(i["maker"], i["importer"], i["weight"]) for i in items],
+                         [("가상식품㈜", None, {"value": 130.0, "unit": "g"}), (None, "가상수입㈜", None), (None, None, None)])
+
     def test_invalid_search_parameters(self):
         for params in ({"q": " "}, {"q": "두부", "limit": 101}, {"q": "두부", "offset": -1}, {}):
             with self.subTest(params=params):

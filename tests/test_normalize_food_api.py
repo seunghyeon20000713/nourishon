@@ -6,7 +6,7 @@ from pathlib import Path
 
 from backend.food_search import search_foods
 from backend.meal import calculate_meal
-from backend.normalize_food_api import normalize_collection, normalize_rows
+from backend.normalize_food_api import normalize_collection, normalize_rows, parse_food_weight
 
 
 def practice_row():
@@ -18,6 +18,23 @@ def practice_row():
 
 
 class NormalizeFoodApiTests(unittest.TestCase):
+    def test_maker_importer_and_food_weight(self):
+        # 2026-12-08: 같은 이름 제품을 업체명으로 구분하고 식품중량을 안내한다. 영양값은 그대로.
+        row = {**practice_row(), "MAKER_NM": " 가상식품㈜ ", "IMP_MANUFAC_NM": "", "Z10500": "1,130.500g"}
+        food = normalize_rows([row])[0][0]
+        self.assertEqual((food["MAKER_NM"], food["IMPORTER_NM"], food["FOOD_WEIGHT"], food["FOOD_WEIGHT_UNIT"]), ("가상식품㈜", None, 1130.5, "g"))
+        old = normalize_rows([practice_row()])[0][0]   # 원본에 열이 없으면 None(오류 아님)
+        self.assertEqual((old["MAKER_NM"], old["FOOD_WEIGHT"], old["FOOD_WEIGHT_UNIT"]), (None, None, None))
+        self.assertEqual({k: v for k, v in food.items() if k not in ("MAKER_NM", "IMPORTER_NM", "FOOD_WEIGHT", "FOOD_WEIGHT_UNIT")},
+                         {k: v for k, v in old.items() if k not in ("MAKER_NM", "IMPORTER_NM", "FOOD_WEIGHT", "FOOD_WEIGHT_UNIT")})
+
+    def test_food_weight_keeps_ml_and_rejects_odd_values(self):
+        self.assertEqual(parse_food_weight("414.000mL"), (414.0, "mL"))   # mL을 g로 바꾸지 않는다
+        self.assertEqual(parse_food_weight("2,000.000 g"), (2000.0, "g"))
+        for value in ("", None, "0.000g", "12,34g", "약 100g", "100kg"):
+            with self.subTest(value=value):
+                self.assertEqual(parse_food_weight(value), (None, None))
+
     def test_mapping_units_dates_and_search_meal_connection(self):
         foods, report = normalize_rows([practice_row()])
         food = search_foods(foods, "연습용")[0]

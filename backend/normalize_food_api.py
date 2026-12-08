@@ -40,6 +40,22 @@ def parse_nutrient_value(value) -> float | None:
     return number
 
 
+def clean_text(value) -> str | None:
+    """앞뒤 공백을 지운 글자. 비었거나 글자가 아니면 None."""
+    return value.strip() or None if isinstance(value, str) else None
+
+
+def parse_food_weight(value) -> tuple[float | None, str | None]:
+    """식품중량(Z10500) '130.000g'·'1,000.000mL' → (130.0, 'g'). 모르는 형식·0 이하는 (None, None).
+    mL은 밀도 없이 g로 바꾸지 않고 단위를 그대로 둔다(2026-12-08)."""
+    text = clean_text(value)
+    match = re.fullmatch(r"([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(\.[0-9]+)?\s*(g|mL|ml)", text or "")
+    if not match:
+        return None, None
+    number = float(match.group(1).replace(",", "") + (match.group(2) or ""))
+    return (number, "mL" if match.group(3).lower() == "ml" else "g") if number > 0 else (None, None)
+
+
 def normalize_rows(rows: list[dict]) -> tuple[list[dict], dict]:
     foods, excluded, seen = [], [], set()
     counts = {target: {"missing": 0, "zero": 0} for target, _, _ in FIELD_MAP.values()}
@@ -61,7 +77,10 @@ def normalize_rows(rows: list[dict]) -> tuple[list[dict], dict]:
             "CRTR_YMD": None,  # 수정일을 기준일로 오인하지 않는다.
             "FOOD_CAT1_NM": row["FOOD_CAT1_NM"], "TYPE_NM": row["DB_GRP_NM"],
             "API_SOURCE_ROW_NUMBER": index,
+            # 2026-12-08: 같은 이름 제품을 구분하고 '1개' 무게를 안내하기 위해 추가(원본 열이 없으면 None).
+            "MAKER_NM": clean_text(row.get("MAKER_NM")), "IMPORTER_NM": clean_text(row.get("IMP_MANUFAC_NM")),
         }
+        food["FOOD_WEIGHT"], food["FOOD_WEIGHT_UNIT"] = parse_food_weight(row.get("Z10500"))
         for source, (target, _, _) in FIELD_MAP.items():
             value = row[source]  # 열 자체가 없으면 오류. 측정값 결측과 구분한다.
             number = parse_nutrient_value(value)

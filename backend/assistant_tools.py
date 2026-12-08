@@ -34,16 +34,16 @@ SOURCES = {
 
 TOOL_SPECS = [
     {'name': 'get_period_nutrition',
-     'description': '기간(최대 31일)의 기록된 영양 합계, 기록한 날 수, 기록일 평균, 성분별 누락 수를 돌려준다.',
+     'description': '기간(최대 31일)의 기록된 영양 합계, 기록한 날 수, 기록일 평균, 성분별 누락 음식 수(missing_count: 그 성분 정보가 없는 음식 수, 날짜 수 아님)를 돌려준다.',
      'parameters': {'type': 'object', 'properties': {
          'start': {'type': 'string', 'description': '시작일 YYYY-MM-DD'},
          'end': {'type': 'string', 'description': '종료일 YYYY-MM-DD'}}, 'required': ['start', 'end']}},
     {'name': 'get_day_meals',
-     'description': '하루의 끼니별 영양 합계와 누락 수를 돌려준다. 음식 이름은 포함하지 않는다.',
+     'description': '하루의 끼니별 영양 합계와 누락 음식 수(missing_count: 그 성분 정보가 없는 음식 수)를 돌려준다. 음식 이름은 포함하지 않는다.',
      'parameters': {'type': 'object', 'properties': {
          'date': {'type': 'string', 'description': '날짜 YYYY-MM-DD'}}, 'required': ['date']}},
     {'name': 'get_nutrition_review',
-     'description': '기간의 기록된 식사로 탄수화물·단백질·지방 에너지 비율과 참고 범위 비교, 판단 보류 여부를 돌려준다.',
+     'description': '기간의 기록된 식사로 탄수화물·단백질·지방 에너지 비율과 참고 범위 비교, 판단 보류 여부, 성분별 누락 음식 수(missing_count)를 돌려준다.',
      'parameters': {'type': 'object', 'properties': {
          'start': {'type': 'string', 'description': '시작일 YYYY-MM-DD'},
          'end': {'type': 'string', 'description': '종료일 YYYY-MM-DD'}}, 'required': ['start', 'end']}},
