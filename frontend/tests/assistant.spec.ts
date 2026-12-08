@@ -60,6 +60,38 @@ for (const width of [1440, 390]) {
   })
 }
 
+// 빠른 질문 버튼 → 결과 카드·기준일·면책 문구(2026-12-07). 가상 계정에 오늘 점심 1건만 있다.
+for (const width of [1440, 390]) {
+  test(`빠른 질문 버튼으로 결과 카드 보기 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/#dashboard')
+    const cleanup = await virtualAccount(page)
+    try {
+      await page.reload()
+      await goToView(page, '건강 비서')
+      const quick = page.getByRole('group', { name: '빠른 질문' })
+      await quick.getByRole('button', { name: '오늘 요약' }).click()
+      const today = page.locator('.assistant-answer').last()
+      const cards = today.getByRole('region', { name: '오늘 요약 결과 카드' })
+      await expect(cards).toContainText('1일 중 1일 기록')
+      await expect(cards.locator('.assistant-card')).toHaveCount(4)
+      for (const label of ['열량', '단백질', '식이섬유', '나트륨']) await expect(cards).toContainText(label)
+      await expect(today.locator('.assistant-disclaimer')).toContainText('기준일')
+      await expect(today.locator('.assistant-disclaimer')).toContainText('진단·처방이 아니며')
+      await expect(today).not.toContainText('부족')
+      await expect(cards.locator('.assistant-card', { hasText: '나트륨' })).toContainText('1% 미만')   // 4 mg/2,000 mg: 0%로 보이지 않게
+
+      await quick.getByRole('button', { name: '다음 끼니' }).click()
+      const next = page.locator('.assistant-answer').last()
+      await expect(next.locator('.assistant-tips')).toContainText('다음 끼니에 살펴볼 것')
+      await expect(next).toContainText('개별 음식 추천이 아니라')
+      await expect(page.getByText('오늘 남은 질문 18 / 20')).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await page.screenshot({ path: `../docs/design/assistant/quick-cards-${width}.png`, fullPage: true })
+    } finally { await cleanup() }
+  })
+}
+
 test('대시보드에서 건강 비서로 이동', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/#dashboard')

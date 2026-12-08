@@ -155,6 +155,24 @@ body, .app-shell { background: var(--c-bg); color: var(--c-text); }
 .assistant-evidence-item table { width: 100%; border-collapse: collapse; margin: 6px 0; }
 .assistant-evidence-item th, .assistant-evidence-item td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--c-border); font-size: var(--fs-xs); }
 .assistant-evidence-item small { display: block; color: var(--c-text-muted); font-size: var(--fs-xs); margin-top: 4px; }
+/* 빠른 질문·결과 카드(2026-12-07) */
+.assistant-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.assistant-quick .assistant-shortcut { margin: 0; }
+.assistant-cards { margin-top: 10px; }
+.assistant-cards-head { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--c-text-muted); }
+.assistant-cards-head strong { color: var(--c-text); }
+.assistant-card-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 10px; }
+.assistant-card { display: grid; gap: 3px; align-content: start; padding: 12px 14px; border: 1px solid var(--c-border); border-radius: var(--r-md); background: var(--c-surface-sunken); }
+.assistant-card.attention { border-color: #e7c79a; background: var(--c-warn-bg); }
+.assistant-card.muted .assistant-card-value { color: var(--c-text-muted); }
+.assistant-card-label { font-size: var(--fs-sm); font-weight: 700; }
+.assistant-card-value { font-size: var(--fs-xl); }
+.assistant-card small { font-size: var(--fs-xs); color: var(--c-text-muted); }
+.assistant-card p { margin: 4px 0 0; font-size: var(--fs-sm); line-height: 1.5; }
+.assistant-tips { margin-top: 10px; padding: 12px 14px; border-radius: var(--r-md); background: var(--c-primary-soft); font-size: var(--fs-sm); }
+.assistant-tips ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
+.assistant-cards-note { display: block; margin-top: 8px; font-size: var(--fs-xs); color: var(--c-text-muted); }
+.assistant-disclaimer { margin: 10px 0 0 !important; padding-top: 8px; border-top: 1px solid var(--c-border); font-size: var(--fs-xs) !important; color: var(--c-text-muted); line-height: 1.6 !important; }
 .assistant-form label { font-weight: 700; font-size: var(--fs-sm); }
 .assistant-input { display: flex; gap: 8px; align-items: stretch; margin-top: 6px; }
 .wellness-panel .assistant-input textarea { flex: 1; min-width: 0; resize: vertical; min-height: 52px; padding: 10px 12px; border: 1px solid var(--c-border-strong); border-radius: var(--r-sm); font: inherit; font-size: var(--fs-md); background: var(--c-surface); }

@@ -24,7 +24,10 @@ NOTES = {
     'no_profile': '신체 프로필이 없어 개인 참고값을 계산하지 않았습니다.',
 }
 SOURCES = {
-    'kdri': '2025 한국인 영양소 섭취기준',
+    # 출처는 backend/references.py와 맞춘다(2026-12-08 수정: 단백질·유지 에너지를 KDRI로 잘못 부르던 것).
+    'kdri': '2025 한국인 영양소 섭취기준',   # 탄수화물·단백질·지방 에너지 적정비율에만 쓴다
+    'energy': '북미 DRI 에너지 추정식 2023(유지 에너지 추정)',
+    'protein': 'HealthLink BC 일반 성인 단백질 체중 1kg당 0.8g 참고',
     'who_diet': 'WHO Healthy diet (나트륨 2,000mg 미만·식이섬유 25g 이상, 일반 성인)',
     'compendium': '2024 Adult Compendium of Physical Activities',
 }
@@ -171,7 +174,7 @@ class ToolBox:
                 'maintenance_kcal_estimate': self.estimate.get('maintenance_kcal'),
                 'protein_reference_g': self.estimate.get('protein_reference_g'),
                 'fiber_reference_g': 25, 'sodium_reference_mg_under': 2000,
-                'sources': [SOURCES['kdri'], SOURCES['who_diet']], 'note': NOTES['reference']}
+                'sources': [SOURCES['energy'], SOURCES['protein'], SOURCES['who_diet']], 'note': NOTES['reference']}
 
 
 _DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
