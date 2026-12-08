@@ -213,3 +213,12 @@ body, .app-shell { background: var(--c-bg); color: var(--c-text); }
 .food-detail-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;margin-top:16px;border:0;border-radius:10px;background:var(--green);color:#fff;font-size:14px;font-weight:600}
 .food-detail-add:disabled{background:#e9eee2;color:#6f7d69}
 .food-detail-source{font-size:12px;color:#7a8774;margin:12px 0 0;line-height:1.6;overflow-wrap:anywhere}
+.food-company{font-size:12px;font-weight:600;color:#3f5a36;overflow-wrap:anywhere}
+.food-weight{font-size:12px;color:#6f7d69;white-space:nowrap}
+.food-info>.food-meta{display:flex;white-space:normal;overflow:visible;text-overflow:clip}   /* 업체명이 잘리지 않게 줄을 넘긴다 */
+.food-detail-facts{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:14px 0 0;font-size:14px}
+.food-detail-facts dt{color:#6f7d69}
+.food-detail-facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.food-detail-actions{display:grid;gap:8px;margin-top:16px}
+.food-detail-actions .food-detail-add{margin-top:0}
+.food-detail-add.secondary{background:#fff;color:#2f5a2c;border:1px solid #cddcc4}

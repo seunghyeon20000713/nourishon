@@ -4,7 +4,7 @@ import type { Session } from './Account'
 import { useServerProfiles } from './serverProfiles'
 import { Exercise } from './Exercise'
 import { Assistant } from './Assistant'
-import { FoodDetail, KIND_LABELS, perHundredText } from './FoodDetail'
+import { FoodDetail, companyText, kindLabel, perHundredText, weightText } from './FoodDetail'
 import type { SearchFood } from './FoodDetail'
 import { Profile, History, Insights, today } from './Wellness'
 import { useLocalProfiles } from './localProfiles'
@@ -20,6 +20,8 @@ type Food = SearchFood
 type SearchData = { total: number; offset: number; limit: number; items: Food[] }
 type Entry = { food: Food; grams: string }
 const PAGE_SIZE = 8
+// 읽기 이름: 같은 이름 제품이 여러 개일 때 화면 읽기 프로그램에서도 구분되게 업체명을 붙인다(2026-12-08).
+const readName = (food: Food) => [food.food_name, companyText(food)].filter(Boolean).join(' ')
 const nutrientLabels = [ ['energy', '열량'], ['protein', '단백질'], ['fat', '지방'],
   ['carbohydrate', '탄수화물'], ['sugar', '당류'], ['fiber', '식이섬유'], ['sodium', '나트륨'] ]
 const format = (n: number) => new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 }).format(n)
@@ -114,10 +116,10 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
     setSaved(false); setEntries(next); setCalculation(null); setCalculationError(''); setCalculating(false)
   }
 
-  function addFood(food: Food) {
+  function addFood(food: Food, grams = '100') {
     if (entries.some(e => e.food.food_code === food.food_code)) return false
     if (entries.length >= 100) { setCalculationError('한 번에 100개 음식까지 담을 수 있어요.'); return false }
-    changeEntries([...entries, { food, grams: '100' }]); return true
+    changeEntries([...entries, { food, grams }]); return true
   }
 
   // 계산이 끝나면 결과 제목으로 이동하고 포커스를 옮긴다(결과가 아래에 있어 안 보이던 문제, 2026-11-17).
@@ -218,9 +220,9 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
                   const added = entries.some(e => e.food.food_code === food.food_code)
                   // 2026-12-08: 출처·코드 대신 종류 꼬리표와 100g당 열량을 보여 같은 이름을 구분한다. 이름을 누르면 상세 팝업.
                   return <li key={food.food_code} className="food-row"><div className="food-symbol"><Salad size={21} /></div>
-                    <div className="food-info"><button className="food-name-button" aria-haspopup="dialog" aria-label={`${food.food_name} 자세히 보기`} onClick={() => setDetail(food)}><strong>{food.food_name}</strong></button>
-                      {(food.kind || food.category) && <span className="food-meta">{food.kind && <span className={`food-kind ${food.kind}`}>{KIND_LABELS[food.kind]}</span>}{food.category && <span className="food-category">{food.category}</span>}</span>}</div>
-                    <span className="food-kcal">{perHundredText(food, 'energy', 'kcal')}<small>100g당</small></span><button className={`add-button ${added ? 'added' : ''}`} disabled={added} onClick={() => addFood(food)} aria-label={`${food.food_name} ${added ? '담김' : '추가'}`}>{added ? <Check size={16} /> : <Plus size={17} />}<span>{added ? '담김' : '추가'}</span></button></li>
+                    <div className="food-info"><button className="food-name-button" aria-haspopup="dialog" aria-label={`${readName(food)} 자세히 보기`} onClick={() => setDetail(food)}><strong>{food.food_name}</strong></button>
+                      {(food.kind || food.category) && <span className="food-meta">{food.kind && <span className={`food-kind ${food.kind}`}>{kindLabel(food)}</span>}{companyText(food) ? <span className="food-company">{companyText(food)}</span> : food.category && <span className="food-category">{food.category}</span>}{weightText(food) && <span className="food-weight">중량 {weightText(food)}</span>}</span>}</div>
+                    <span className="food-kcal">{perHundredText(food, 'energy', 'kcal')}<small>100g당</small></span><button className={`add-button ${added ? 'added' : ''}`} disabled={added} onClick={() => addFood(food)} aria-label={`${readName(food)} ${added ? '담김' : '추가'}`}>{added ? <Check size={16} /> : <Plus size={17} />}<span>{added ? '담김' : '추가'}</span></button></li>
                 })}</ul> : <div className="empty-state"><Search size={30} /><h3>검색된 음식이 없어요</h3><p>다른 이름이나 더 짧은 검색어로 찾아보세요.</p></div>}
                 {results.total > PAGE_SIZE && <div className="pagination"><button aria-label="이전 페이지" disabled={!results.offset} onClick={() => void search(searchedQuery, Math.max(0, results.offset - PAGE_SIZE))}><ArrowLeft size={16} /></button><span>{Math.floor(results.offset / PAGE_SIZE) + 1} <i>/</i> {Math.ceil(results.total / PAGE_SIZE)}</span><button aria-label="다음 페이지" disabled={results.offset + PAGE_SIZE >= results.total} onClick={() => void search(searchedQuery, results.offset + PAGE_SIZE)}><ArrowRight size={16} /></button></div>}
               </> : !searchError && <div className="empty-state initial"><div className="empty-icon"><Salad size={34} strokeWidth={1.4} /></div><h3>오늘 먹은 음식을 찾아보세요</h3><p>음식을 검색하고 <b>추가</b>를 누르면<br />오른쪽에서 섭취량을 입력할 수 있어요.</p><span className="empty-caption">한 끼를 알아가는 작은 시작</span></div>}
@@ -259,7 +261,7 @@ function Workspace({session,onPending}:{session:Session;onPending:(n:number)=>vo
       </>}
       </div>
       <footer className="page-footer"><span><Leaf size={15} /> NourishOn · 나를 위한 식생활의 시작</span><span>19~64세 일반 성인 대상 · 진단이나 치료 목적이 아닙니다.</span></footer>
-      <FoodDetail food={detail} added={!!detail && entries.some(e => e.food.food_code === detail.food_code)} onAdd={food => { addFood(food) }} onClose={() => setDetail(null)} />
+      <FoodDetail food={detail} added={!!detail && entries.some(e => e.food.food_code === detail.food_code)} onAdd={(food, grams) => { addFood(food, grams) }} onClose={() => setDetail(null)} />
     </main>
   </div>
 }

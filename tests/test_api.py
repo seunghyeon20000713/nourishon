@@ -127,6 +127,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(items[0]["per_100g"]["fat"], 0.0)   # 0으로 적힌 값은 0
         self.assertEqual(set(items[0]["per_100g"]), {"energy", "protein", "fat", "carbohydrate", "sugar", "fiber", "sodium"})
 
+    def test_search_shows_maker_importer_and_weight(self):
+        rows = [{**practice_row("P-a", "가상 즉석밥"), "MAKER_NM": "가상식품㈜", "IMPORTER_NM": None, "FOOD_WEIGHT": 130.0, "FOOD_WEIGHT_UNIT": "g"},
+                {**practice_row("P-b", "가상 즉석밥"), "MAKER_NM": None, "IMPORTER_NM": "가상수입㈜", "FOOD_WEIGHT": None, "FOOD_WEIGHT_UNIT": None},
+                practice_row("P-c", "가상 즉석밥")]   # 예전 정제본처럼 열이 없는 행
+        with TestClient(create_app(rows=rows)) as client:
+            items = client.get("/foods", params={"q": "가상 즉석밥"}).json()["items"]
+        self.assertEqual([(i["maker"], i["importer"], i["weight"]) for i in items],
+                         [("가상식품㈜", None, {"value": 130.0, "unit": "g"}), (None, "가상수입㈜", None), (None, None, None)])
+
     def test_invalid_search_parameters(self):
         for params in ({"q": " "}, {"q": "두부", "limit": 101}, {"q": "두부", "offset": -1}, {}):
             with self.subTest(params=params):

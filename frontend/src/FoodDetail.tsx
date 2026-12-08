@@ -8,14 +8,21 @@ import { formatAmount } from './nutrientFormat'
 export type FoodKind = 'dish' | 'ingredient' | 'product'
 export type PerHundred = Partial<Record<'energy' | 'protein' | 'fat' | 'carbohydrate' | 'sugar' | 'fiber' | 'sodium', number | null>>
 export type SearchFood = { food_code: string; food_name: string; basis: string; source_name: string | null; updated_date: string | null
-  kind?: FoodKind; category?: string | null; per_100g?: PerHundred }
+  kind?: FoodKind; category?: string | null; per_100g?: PerHundred
+  maker?: string | null; importer?: string | null; weight?: { value: number; unit: 'g' | 'mL' } | null }
 
 export const KIND_LABELS: Record<FoodKind, string> = { dish: '일반 음식', ingredient: '식재료', product: '제품' }
+// 음식(D) 중 업체명이 있는 것은 프랜차이즈·외식 메뉴(예: KFC 버거)라 '외식'으로 보여 준다.
+export const kindLabel = (food: SearchFood) => food.kind === 'dish' && food.maker ? '외식' : food.kind ? KIND_LABELS[food.kind] : ''
+/** 업체명. 없으면 수입업체명('수입' 표시). 둘 다 없으면 null. */
+export const companyText = (food: SearchFood) => food.maker ?? (food.importer ? `수입 ${food.importer}` : null)
+export const weightText = (food: SearchFood) => food.weight ? `${formatAmount(food.weight.value, food.weight.unit === 'mL' ? 'g' : food.weight.unit)}${food.weight.unit}` : null
 const KIND_HELP: Record<FoodKind, string> = {
   dish: '일반적인 조리 음식 기준이에요. 집·식당마다 재료와 양이 다를 수 있어요.',
   ingredient: '조리하지 않은 재료 기준이에요.',
   product: '회사에서 만든 가공식품이에요. 같은 이름이라도 제품마다 성분이 달라요. 포장지의 영양정보와 비교해 보세요.',
 }
+const RESTAURANT_HELP = '프랜차이즈·외식 메뉴예요. 같은 이름이라도 가게마다 성분이 달라요.'
 const ROWS = [['energy', '열량', 'kcal'], ['carbohydrate', '탄수화물', 'g'], ['protein', '단백질', 'g'], ['fat', '지방', 'g'],
   ['sugar', '당류', 'g'], ['fiber', '식이섬유', 'g'], ['sodium', '나트륨', 'mg']] as const
 
@@ -25,7 +32,7 @@ export function perHundredText(food: SearchFood, key: keyof PerHundred, unit: st
   return typeof value === 'number' ? `${formatAmount(value, unit)} ${unit}` : '정보 없음'
 }
 
-export function FoodDetail({ food, added, onAdd, onClose }: { food: SearchFood | null; added: boolean; onAdd: (food: SearchFood) => void; onClose: () => void }) {
+export function FoodDetail({ food, added, onAdd, onClose }: { food: SearchFood | null; added: boolean; onAdd: (food: SearchFood, grams?: string) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const element = dialog.current
@@ -38,21 +45,27 @@ export function FoodDetail({ food, added, onAdd, onClose }: { food: SearchFood |
     {food && <div className="food-detail-body">
       <div className="food-detail-head">
         <div>
-          {food.kind && <span className={`food-kind ${food.kind}`}>{KIND_LABELS[food.kind]}</span>}
+          {food.kind && <span className={`food-kind ${food.kind}`}>{kindLabel(food)}</span>}
           {food.category && <span className="food-category">{food.category}</span>}
           <h2 id="food-detail-title">{food.food_name}</h2>
         </div>
         <button className="food-detail-close" onClick={onClose} aria-label="닫기"><X size={18} /></button>
       </div>
-      {food.kind && <p className="food-detail-help">{KIND_HELP[food.kind]}</p>}
+      {(companyText(food) || weightText(food)) && <dl className="food-detail-facts">
+        {companyText(food) && <><dt>업체</dt><dd>{companyText(food)}</dd></>}
+        {weightText(food) && <><dt>식품 중량</dt><dd>{weightText(food)}</dd></>}
+      </dl>}
+      {food.kind && <p className="food-detail-help">{food.kind === 'dish' && food.maker ? RESTAURANT_HELP : KIND_HELP[food.kind]}
+        {food.weight && ' 식품 중량은 식약처 자료에 적힌 무게예요. 실제로 먹은 양과 다를 수 있어요.'}</p>}
       <table className="food-detail-table">
         <caption>100g당 영양성분 · 정보 없음과 0은 달라요</caption>
         <tbody>{ROWS.map(([key, label, unit]) => <tr key={key} className={key === 'energy' ? 'energy' : ''}>
           <th scope="row">{label}</th><td>{perHundredText(food, key, unit)}</td></tr>)}</tbody>
       </table>
-      <button className="food-detail-add" disabled={added} onClick={() => { onAdd(food); onClose() }}>
-        {added ? <><Check size={16} /> 이미 담았어요</> : <><Plus size={16} /> 이 음식 담기</>}
-      </button>
+      {added ? <button className="food-detail-add" disabled><Check size={16} /> 이미 담았어요</button> : <div className="food-detail-actions">
+        {food.weight?.unit === 'g' && <button className="food-detail-add" onClick={() => { onAdd(food, String(food.weight!.value)); onClose() }}><Plus size={16} /> {weightText(food)}으로 담기</button>}
+        <button className={food.weight?.unit === 'g' ? 'food-detail-add secondary' : 'food-detail-add'} onClick={() => { onAdd(food); onClose() }}><Plus size={16} /> 100g으로 담기</button>
+      </div>}
       <p className="food-detail-source">출처: {food.source_name ?? '정보 없음'}{food.updated_date ? ` · 갱신 ${food.updated_date}` : ''}</p>
     </div>}
   </dialog>

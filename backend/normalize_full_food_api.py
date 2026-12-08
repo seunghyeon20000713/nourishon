@@ -36,11 +36,11 @@ def normalize_full(source: Path, output: Path) -> dict:
     report = {"status": "in_progress", "source_directory": source.name,
               "source_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
               "input_count": 0, "output_count": 0, "excluded_basis_count": 0,
-              "quarantine_count": 0, "mapping_version": "mfds-15127578-2026-11-05",
+              "quarantine_count": 0, "mapping_version": "mfds-15127578-2026-12-08",
               "review_rules_version": "nourishon-sanity-v1"}
     seen, categories, bases, reasons, groups = set(), Counter(), Counter(), Counter(), Counter()
     counts = {target: {"missing": 0, "zero": 0} for target, _, _ in FIELD_MAP.values()}
-    comma_counts = Counter()
+    comma_counts, extras = Counter(), Counter()
     temp = output / "foods.json.tmp"
     try:
         with temp.open("x", encoding="utf-8") as foods_file, \
@@ -99,6 +99,10 @@ def normalize_full(source: Path, output: Path) -> dict:
                     report["output_count"] += 1
                     categories[food["FOOD_CAT1_NM"]] += 1
                     groups[food["TYPE_NM"]] += 1
+                    extras["maker"] += int(food["MAKER_NM"] is not None)
+                    extras["importer_only"] += int(food["MAKER_NM"] is None and food["IMPORTER_NM"] is not None)
+                    if food["FOOD_WEIGHT_UNIT"]:
+                        extras[f"weight_{food['FOOD_WEIGHT_UNIT']}"] += 1
             foods_file.write("\n]\n")
         if report["input_count"] != total or len(seen) != total:
             raise ValueError("원본 전체 건수와 처리 건수가 다릅니다.")
@@ -108,7 +112,7 @@ def normalize_full(source: Path, output: Path) -> dict:
         report.update({"status": "completed", "nutrients": counts,
                        "comma_conversions": dict(comma_counts), "basis_counts": dict(bases),
                        "review_reason_counts": dict(reasons), "category_counts": dict(categories),
-                       "group_counts": dict(groups)})
+                       "group_counts": dict(groups), "extra_field_counts": dict(extras)})
         return report
     except BaseException:
         report["status"] = "failed"

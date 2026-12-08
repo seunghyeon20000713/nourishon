@@ -58,7 +58,10 @@ def food_summary(row: dict) -> dict:
     return {"food_code": row["FOOD_CD"], "food_name": row["FOOD_NM"], "basis": "100g",
             "source_name": row["SRC_NM"], "reference_date": row["CRTR_YMD"], "updated_date": row.get("UPDATE_DATE"),
             "kind": food_kind(row["FOOD_CD"]), "category": row.get("FOOD_CAT1_NM") or None,
-            "per_100g": {name: _per_100g(row.get(key)) for key, (name, _) in NUTRIENTS.items()}}
+            "per_100g": {name: _per_100g(row.get(key)) for key, (name, _) in NUTRIENTS.items()},
+            # 2단계(2026-12-08): 업체명·수입업체명·식품중량(정제본 20261208부터. 이전 정제본이면 None).
+            "maker": row.get("MAKER_NM"), "importer": row.get("IMPORTER_NM"),
+            "weight": {"value": row["FOOD_WEIGHT"], "unit": row["FOOD_WEIGHT_UNIT"]} if row.get("FOOD_WEIGHT") else None}
 
 
 def search_rank(terms: list[str], key: str, food_code: str, segments: str = "") -> tuple[int, int, int]:
