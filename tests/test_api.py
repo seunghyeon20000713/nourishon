@@ -17,8 +17,9 @@ def practice_row(code, name):
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
+        # 이름이 같아도 값(여기서는 업체)이 다르면 검색 목록에서 따로 보인다. 완전히 같으면 한 줄로 합친다(2026-12-08).
         self.rows = [practice_row("practice-1", "연습용 두부"),
-                     practice_row("practice-2", "연습용 두부"),
+                     {**practice_row("practice-2", "연습용 두부"), "MAKER_NM": "가상 업체"},
                      practice_row("practice-3", "다른 식품")]
         self.client = TestClient(create_app(rows=self.rows))
         self.client.__enter__()
@@ -126,6 +127,18 @@ class ApiTests(unittest.TestCase):
         self.assertIsNone(items[0]["per_100g"]["fiber"])     # 정보 없음은 0이 아니라 None
         self.assertEqual(items[0]["per_100g"]["fat"], 0.0)   # 0으로 적힌 값은 0
         self.assertEqual(set(items[0]["per_100g"]), {"energy", "protein", "fat", "carbohydrate", "sugar", "fiber", "sodium"})
+
+    def test_identical_foods_show_as_one_row(self):
+        # 신라면 5줄처럼 신고 연도·공장만 다르고 값이 모두 같은 식품은 한 줄로, 몇 개를 합쳤는지 함께 준다.
+        same = {"MAKER_NM": "가상식품㈜", "FOOD_WEIGHT": 120.0, "FOOD_WEIGHT_UNIT": "g", "ENERC": 417}
+        rows = [{**practice_row("P-1", "가상 라면"), **same}, {**practice_row("P-2", "가상 라면"), **same},
+                {**practice_row("P-3", "가상 라면"), **same, "NAT": 1}, practice_row("D-1", "가상 라면 국물")]
+        with TestClient(create_app(rows=rows)) as client:
+            data = client.get("/foods", params={"q": "가상 라면"}).json()
+            second = client.get("/foods", params={"q": "가상 라면", "offset": 1, "limit": 1}).json()
+        self.assertEqual(data["total"], 3)   # P-1·P-2가 한 줄, 나트륨이 다른 P-3은 따로
+        self.assertEqual([(i["food_code"], i["same_count"]) for i in data["items"]], [("P-1", 2), ("P-3", 1), ("D-1", 1)])
+        self.assertEqual((second["total"], [i["food_code"] for i in second["items"]]), (3, ["P-3"]))
 
     def test_search_shows_maker_importer_and_weight(self):
         rows = [{**practice_row("P-a", "가상 즉석밥"), "MAKER_NM": "가상식품㈜", "IMPORTER_NM": None, "FOOD_WEIGHT": 130.0, "FOOD_WEIGHT_UNIT": "g"},
