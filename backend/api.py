@@ -58,7 +58,9 @@ class FoodSummary(BaseModel):
     kind: Literal['dish', 'ingredient', 'product']   # 일반 음식 / 원재료 / 가공식품(제품)
     category: str | None
     per_100g: dict[str, float | None]   # 정보 없음은 None(0과 다름)
-    maker: str | None = None      # 업체명(제품·외식)
+    maker: str | None = None      # 화면용 짧은 업체명(㈜·농업회사법인·끝 괄호 제거)
+    maker_official: str | None = None   # 원본 업체명
+    brand: str | None = None   # 화면용 브랜드(외식 가게 이름 또는 알려진 브랜드 목록)
     importer: str | None = None   # 수입업체명(업체명이 없을 때만 의미 있음)
     weight: FoodWeight | None = None
 

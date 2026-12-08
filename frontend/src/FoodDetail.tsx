@@ -9,13 +9,13 @@ export type FoodKind = 'dish' | 'ingredient' | 'product'
 export type PerHundred = Partial<Record<'energy' | 'protein' | 'fat' | 'carbohydrate' | 'sugar' | 'fiber' | 'sodium', number | null>>
 export type SearchFood = { food_code: string; food_name: string; basis: string; source_name: string | null; updated_date: string | null
   kind?: FoodKind; category?: string | null; per_100g?: PerHundred
-  maker?: string | null; importer?: string | null; weight?: { value: number; unit: 'g' | 'mL' } | null }
+  maker?: string | null; importer?: string | null; brand?: string | null; weight?: { value: number; unit: 'g' | 'mL' } | null }
 
 export const KIND_LABELS: Record<FoodKind, string> = { dish: '일반 음식', ingredient: '식재료', product: '제품' }
-// 음식(D) 중 업체명이 있는 것은 프랜차이즈·외식 메뉴(예: KFC 버거)라 '외식'으로 보여 준다.
-export const kindLabel = (food: SearchFood) => food.kind === 'dish' && food.maker ? '외식' : food.kind ? KIND_LABELS[food.kind] : ''
-/** 업체명. 없으면 수입업체명('수입' 표시). 둘 다 없으면 null. */
-export const companyText = (food: SearchFood) => food.maker ?? (food.importer ? `수입 ${food.importer}` : null)
+// 음식(D) 중 브랜드(가게 이름)가 있는 것은 프랜차이즈·외식 메뉴(예: 스타벅스 음료)라 '외식'으로 보여 준다.
+export const kindLabel = (food: SearchFood) => food.kind === 'dish' && food.brand ? '외식' : food.kind ? KIND_LABELS[food.kind] : ''
+/** 화면에 보이는 브랜드. 제조 공장 이름은 보여 주지 않는다(2026-12-08 개발자 요청: 일반 사용자가 아는 브랜드만). */
+export const companyText = (food: SearchFood) => food.brand ?? null
 export const weightText = (food: SearchFood) => food.weight ? `${formatAmount(food.weight.value, food.weight.unit === 'mL' ? 'g' : food.weight.unit)}${food.weight.unit}` : null
 const KIND_HELP: Record<FoodKind, string> = {
   dish: '일반적인 조리 음식 기준이에요. 집·식당마다 재료와 양이 다를 수 있어요.',
@@ -52,10 +52,10 @@ export function FoodDetail({ food, added, onAdd, onClose }: { food: SearchFood |
         <button className="food-detail-close" onClick={onClose} aria-label="닫기"><X size={18} /></button>
       </div>
       {(companyText(food) || weightText(food)) && <dl className="food-detail-facts">
-        {companyText(food) && <><dt>업체</dt><dd>{companyText(food)}</dd></>}
+        {companyText(food) && <><dt>브랜드</dt><dd>{companyText(food)}</dd></>}
         {weightText(food) && <><dt>식품 중량</dt><dd>{weightText(food)}</dd></>}
       </dl>}
-      {food.kind && <p className="food-detail-help">{food.kind === 'dish' && food.maker ? RESTAURANT_HELP : KIND_HELP[food.kind]}
+      {food.kind && <p className="food-detail-help">{food.kind === 'dish' && food.brand ? RESTAURANT_HELP : KIND_HELP[food.kind]}
         {food.weight && ' 식품 중량은 식약처 자료에 적힌 무게예요. 실제로 먹은 양과 다를 수 있어요.'}</p>}
       <table className="food-detail-table">
         <caption>100g당 영양성분 · 정보 없음과 0은 달라요</caption>

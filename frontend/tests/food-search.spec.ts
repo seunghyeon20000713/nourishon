@@ -18,9 +18,12 @@ for (const width of [1440, 390]) {
     await expect(rice.nth(0).locator('.food-kcal')).toContainText('172 kcal')
     await expect(rice.nth(1).locator('.food-kind')).toHaveText('제품')
     // 2단계: 업체명·식품 중량으로 같은 이름 제품을 구분한다.
-    await expect(rice.nth(1).locator('.food-company')).toHaveText('씨제이제일제당㈜')
+    // 알려진 브랜드만 짧은 이름으로(CJ제일제당). 소비자가 모르는 제조 공장 이름은 보이지 않는다(2026-12-08 개발자 요청).
+    await expect(rice.nth(1).locator('.food-company')).toHaveText('CJ제일제당')
     await expect(rice.nth(1).locator('.food-weight')).toHaveText('중량 130g')
-    await expect(rice.nth(2).locator('.food-company')).toHaveText('농업회사법인(주)원투나인푸드')
+    await expect(rice.nth(2).locator('.food-company')).toHaveCount(0)
+    await expect(page.locator('.food-list')).not.toContainText('원투나인푸드')
+    await expect(page.locator('.food-list')).not.toContainText('㈜')
     await expect(rice.nth(0).locator('.food-category')).toHaveText('밥류')   // 업체가 없는 일반 음식은 분류를 보여 준다
     // 목록에서는 출처·식품코드를 보이지 않는다.
     await expect(page.locator('.food-list')).not.toContainText('식품의약품안전처')
@@ -29,14 +32,14 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     await page.screenshot({ path: `../docs/design/food-search/search-list-${width}.png` })
 
-    await rice.nth(1).getByRole('button', { name: '현미밥 씨제이제일제당㈜ 자세히 보기' }).click()
+    await rice.nth(1).getByRole('button', { name: '현미밥 CJ제일제당 자세히 보기' }).click()
     const dialog = page.getByRole('dialog', { name: '현미밥' })
     await expect(dialog).toBeVisible()
     await expect(dialog.getByRole('row', { name: /열량/ })).toContainText('150 kcal')
     await expect(dialog.getByRole('row', { name: /식이섬유/ })).toContainText('정보 없음')   // 결측은 0이 아니다
     await expect(dialog).toContainText('같은 이름이라도 제품마다 성분이 달라요')
     await expect(dialog).toContainText('출처: 식품의약품안전처')
-    await expect(dialog.locator('.food-detail-facts')).toContainText('씨제이제일제당㈜')
+    await expect(dialog.locator('.food-detail-facts')).toContainText('CJ제일제당')
     await page.screenshot({ path: `../docs/design/food-search/detail-${width}.png` })
 
     await dialog.getByRole('button', { name: '130g으로 담기' }).click()   // 식품 중량으로 담으면 섭취량이 130으로 채워진다
