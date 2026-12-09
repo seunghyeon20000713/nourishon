@@ -1,0 +1,127 @@
+# 브라우저(Playwright) 자동 테스트(CI)
+# push·PR마다 GitHub의 임시 컴퓨터에서 일회용 PostgreSQL + API + 화면을 띄우고, 실제 Chromium으로 테스트 전체를 실행한다.
+# - 식품 정제본은 비공개 Release에서 '읽기 전용 토큰'(GitHub Secrets)으로 내려받고 SHA-256이 같을 때만 쓴다(Render와 같은 방식).
+# - 개인정보·.env·DB 비밀값은 쓰지 않는다. 계정·기록은 테스트가 만드는 가상 데이터뿐이다.
+# - 다른 사람 저장소에서 온 PR(fork)에는 GitHub가 비밀값을 주지 않으므로 이 작업을 건너뛴다.
+name: Browser tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: playwright (chromium)
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          # 작업이 끝나면 사라지는 일회용 DB의 가짜 비밀번호(실제 데이터 없음).
+          POSTGRES_PASSWORD: ci-only-owner-password
+          POSTGRES_DB: nourishon_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nourishon_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NOURISHON_CI_OWNER_DATABASE_URL: host=localhost port=5432 user=postgres password=ci-only-owner-password dbname=nourishon_test
+      NOURISHON_CI_APP_PASSWORD: ci-only-app-password
+      # API는 권한이 좁은 앱 역할로 접속한다(실제 서버와 같은 조건).
+      NOURISHON_DATABASE_URL: host=localhost port=5432 user=nourishon_app password=ci-only-app-password dbname=nourishon_test
+      NOURISHON_FOOD_DATA_PATH: ${{ github.workspace }}/data/food/foods.json
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.3'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Prepare test database (migrate + app role)
+        run: python -B scripts/ci-prepare-db.py
+
+      # 비밀값(토큰)은 이 단계에만 넘긴다. 태그·파일 이름·SHA-256은 비밀이 아니며 Render 설정과 같게 유지한다.
+      - name: Fetch food data (private release, SHA-256 checked)
+        env:
+          NOURISHON_FOOD_RELEASE_REPO: seunghyeon20000713/nourishon-food-data
+          NOURISHON_FOOD_RELEASE_TAG: food-20261208b
+          NOURISHON_FOOD_RELEASE_ASSET: food-data-20261208b.tar.gz
+          NOURISHON_FOOD_RELEASE_SHA256: f17d07326119d94f1bec1b5e5b89f1c5fc686860ee9209b8f35d94d32c1f959f
+          NOURISHON_FOOD_RELEASE_TOKEN: ${{ secrets.NOURISHON_CI_FOOD_TOKEN }}
+        run: |
+          if [ -z "$NOURISHON_FOOD_RELEASE_TOKEN" ]; then
+            echo "::error::저장소 Secrets에 NOURISHON_CI_FOOD_TOKEN이 없습니다."
+            exit 1
+          fi
+          python -B -m backend.food_release fetch data/food
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies and Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # API(8000)와 화면 개발 서버(5173)를 뒤에서 띄우고, 둘 다 응답할 때까지 최대 2분 기다린다.
+      - name: Start API and frontend
+        run: |
+          python -B -m uvicorn backend.api:app --host 127.0.0.1 --port 8000 --no-access-log > api.log 2>&1 &
+          (cd frontend && npm run dev > ../vite.log 2>&1 &)
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8000/ready >/dev/null && curl -sf http://127.0.0.1:5173 >/dev/null; then
+              echo "API·화면 준비 완료"; exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::API 또는 화면 서버가 2분 안에 준비되지 않았습니다."
+          tail -50 api.log vite.log
+          exit 1
+
+      - name: Run browser tests
+        working-directory: frontend
+        run: npx playwright test --reporter=list
+
+      # 실패했을 때만 원인 확인용 화면 캡처·기록을 7일간 남긴다(가상 데이터만 들어 있음, 식품 자료 파일은 넣지 않음).
+      - name: Upload failure details
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-failures
+          path: |
+            frontend/test-results/
+            api.log
+            vite.log
+          retention-days: 7
+          if-no-files-found: ignore
