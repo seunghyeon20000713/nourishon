@@ -81,7 +81,7 @@ flowchart LR
 - Python `.venv`, FastAPI·Uvicorn, React·TypeScript·Vite를 준비했습니다.
 - 식약처 공공 API 전체 341,644개를 수집하고, 100g 기준 290,871개를 검색·계산용으로 정제했습니다. 다른 기준량 50,723개와 검토 대상 50개는 별도로 보존합니다.
 - 결측값·숫자 0, g·mg, 기준량을 구분합니다. 실제 수집 파일·인증키·개인 기록은 Git에서 제외합니다.
-- 백엔드 테스트를 GitHub Actions에서 push·PR마다 일회용 PostgreSQL로 자동 실행합니다(건너뜀 0 강제, [CI 구성](docs/ci.md)). 2026-12-07 로컬 기준 백엔드 191개(테스트 DB 포함, 건너뜀 0), 브라우저 42개가 통과했습니다. 브라우저 테스트는 아직 CI에 넣지 않았습니다. 상세 문서에 실행 범위와 결과를 구분해 기록합니다.
+- GitHub Actions가 push·PR마다 **백엔드 테스트(PostgreSQL 16·18, 건너뜀 0 강제), 화면 타입 검사·빌드, 브라우저 테스트(Chromium)**를 자동 실행합니다([CI 구성](docs/ci.md)). 2026-12-09 GitHub 실행 기준 백엔드 205개, 브라우저 48개가 통과했습니다. 브라우저 테스트는 비공개 식품 자료를 읽기 전용 토큰으로 받아 SHA-256을 확인한 뒤 실행합니다.
 - [공개 GitHub 저장소](https://github.com/seunghyeon20000713/nourishon)에 소스·가상 테스트·문서를 관리합니다.
 
 현재 사용법과 제한: [로컬 MVP](docs/local-mvp.md), [화면·프로필 개선](docs/dashboard-and-profiles.md), [DB·회원·활동 계획](docs/accounts-and-storage.md), [영양 구성 검토](docs/nutrition-review.md).
