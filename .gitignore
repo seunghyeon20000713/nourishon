@@ -64,3 +64,9 @@ Thumbs.db
 # Sites 체험판의 별도 체크아웃·빌드 (소스는 frontend/에서 관리)
 /sites-preview/
 /frontend/dist-demo/
+
+# 개인 작업 문서(면접 준비·남은 과제·작업 지시문)는 로컬에만 둔다
+docs/interview-notes.md
+docs/backlog.md
+docs/project-overview.md
+docs/NourishOn_AI건강비서_작업지시문.md
