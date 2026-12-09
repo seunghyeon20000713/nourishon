@@ -1,5 +1,7 @@
 # 개인 기록장 디자인 QA · 2026-11-06
 
+> 당시 로컬 개발 환경에서 점검한 기록입니다. 아래 `127.0.0.1`·`/tmp/…` 경로는 개발 PC에서만 의미가 있고 캡처 원본은 저장소에 없습니다.
+
 - source visual truth: `docs/design/personal-journal-reference.png` (선택한 2번째 이미지)
 - implementation: `http://127.0.0.1:5173/#dashboard`
 - implementation screenshot: `/tmp/nourishon-journal-v2-desktop.png`
