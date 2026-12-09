@@ -56,6 +56,8 @@ flowchart LR
   AI -. 선택 .-> G[Gemini]
 ```
 
+DB 표 구조와 설계 이유는 [ERD](docs/erd.md)에 정리했습니다.
+
 ## 설계와 문제 해결
 
 각 항목의 문제 상황·대안·검증은 [면접 노트](docs/interview-notes.md)에 정리했습니다.
@@ -110,7 +112,7 @@ bash scripts/frontend.sh dev
 
 | 주제 | 문서 |
 | --- | --- |
-| 설계 결정과 면접 정리 | [면접 노트](docs/interview-notes.md) · [프로젝트 한눈에 보기](docs/project-overview.md) |
+| 설계 결정과 면접 정리 | [면접 노트](docs/interview-notes.md) · [ERD·데이터 구조](docs/erd.md) · [프로젝트 한눈에 보기](docs/project-overview.md) |
 | 데이터 | [전체 수집](docs/full-api-collection.md) · [정제 규칙](docs/full-data-normalization.md) · [식품 자료 배포](docs/deployment/food-data-release.md) |
 | AI 건강 비서 | [설계](docs/ai-assistant-plan.md) · [Gemini 연결과 약관](docs/ai-assistant-gemini.md) · [10문항 평가](docs/ai-assistant-eval-2026-12-07.md) |
 | 화면 개선 기록 | [전체 화면 점검](docs/design/redesign-2026-11/README.md) · [음식 기록 화면](docs/design/meal-screen/README.md) |
