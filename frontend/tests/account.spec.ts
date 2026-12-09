@@ -1,6 +1,7 @@
 import {openAccount, saveMeal} from './ui'
 import { test, expect } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 
@@ -107,6 +108,8 @@ test('가입 → DB 기록 → 활동 계획 → 재로그인과 계정 분리',
  }finally{
   // 이 시나리오가 만든 가상 계정만 정리한다. 실제 계정은 건드리지 않는다.
   const script="import json,sys; from backend.database import connect,database_url; names=json.load(sys.stdin); assert all(n.startswith('e2e_') for n in names); conn=connect(database_url()); conn.execute('DELETE FROM users WHERE username = ANY(%s)',(names,)); conn.commit(); conn.close()"
-  execFileSync(path.resolve('../.venv/bin/python'),['-B','-c',script],{cwd:path.resolve('..'),input:JSON.stringify(names)})
+  // 로컬은 프로젝트 .venv, CI(GitHub Actions)는 setup-python이 준비한 python을 쓴다(2026-12-09).
+  const venv=path.resolve('../.venv/bin/python')
+  execFileSync(process.env.NOURISHON_E2E_PYTHON??(existsSync(venv)?venv:'python'),['-B','-c',script],{cwd:path.resolve('..'),input:JSON.stringify(names)})
  }
 })
