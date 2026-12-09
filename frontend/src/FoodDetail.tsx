@@ -69,7 +69,7 @@ export function FoodDetail({ food, added, onAdd, onClose }: { food: SearchFood |
       {added ? <button className="food-detail-add" disabled><Check size={16} /> 이미 담았어요</button> : <div className="food-detail-actions">
         {portionOptions(food).map((portion, index) => <button key={portion.key} className={index ? 'food-detail-add secondary' : 'food-detail-add'}
           onClick={() => { onAdd(food, String(portion.grams)); onClose() }}><Plus size={16} /> {portion.label} 담기</button>)}
-        <p className="food-detail-note">담은 뒤 오른쪽에서 g을 직접 고칠 수 있어요.</p>
+        <p className="food-detail-note">담은 뒤 ‘나의 한 끼’에서 g을 직접 고칠 수 있어요.</p>
       </div>}
       <p className="food-detail-source">출처: {food.source_name ?? '정보 없음'}{food.updated_date ? ` · 갱신 ${food.updated_date}` : ''}</p>
     </div>}
